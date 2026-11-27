@@ -40,7 +40,9 @@ public class SessionCheckFilter implements Filter {
         "/api/crm/inbound/trigger-popup",
         "/inbound/trigger-popup",
         "/api/crm/inbound/log-callback",
-        "/inbound/log-callback"
+        "/inbound/log-callback",
+        "/api/crm/ars/check-open",
+        "/crm/ars/check-open"
     };
 
     @Override
@@ -52,7 +54,7 @@ public class SessionCheckFilter implements Filter {
         String path = req.getRequestURI();
 
         // 🚀 녹취 파일 재생 및 루트 /api 경로는 세션 체크 무조건 면제
-        if (path.equals("/api/") || path.equals("/api") || path.contains("play-recording") || path.contains("storage") || path.contains("sounds") || path.contains("login") || path.contains("session")) {
+        if (path.equals("/api/") || path.equals("/api") || path.contains("play-recording") || path.contains("storage") || path.contains("sounds") || path.contains("login") || path.contains("session") || path.contains("check-open")) {
             log.info("🚀 [SessionCheckFilter PASSED] 예외 경로 통과: path = [{}]", path);
             chain.doFilter(request, response);
             return;

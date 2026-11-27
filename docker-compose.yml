@@ -35,6 +35,8 @@ services:
       - /data/smart-erp-crm/recordings:/var/spool/asterisk/monitor:rw
       - ./asterisk_config/odbc.ini:/etc/odbc.ini
       - ./asterisk_config/odbcinst.ini:/etc/odbcinst.ini
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
       - /usr/lib/x86_64-linux-gnu/odbc:/usr/lib/x86_64-linux-gnu/odbc:ro
       - /usr/lib/x86_64-linux-gnu/libssl.so.1.1:/usr/lib/x86_64-linux-gnu/libssl.so.1.1:ro
       - /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1:/usr/lib/x86_64-linux-gnu/libcrypto.so.1.1:ro
@@ -60,6 +62,7 @@ services:
       - ASTERISK_PASSWORD=Crmbank123!
       - SECURITY_USERNAME=admin
       - SECURITY_PASSWORD=Crmbank123!
+      - TZ=Asia/Seoul
     ports: ["8090:8080"]
     volumes:
       - /data/smart-erp-crm/storage:/app/storage
@@ -67,6 +70,8 @@ services:
       - /data/smart-erp-crm/sounds/custom:/var/lib/asterisk/sounds/custom:rw
       - /data/smart-erp-crm/recordings:/var/spool/asterisk/monitor:ro
       - ./backend.log:/app/backend.log
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
     depends_on: [asterisk-db, chatwoot-redis-crm]
     restart: always
 

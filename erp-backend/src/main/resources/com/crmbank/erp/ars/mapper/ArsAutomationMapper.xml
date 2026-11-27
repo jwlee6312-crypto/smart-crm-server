@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crmbank.erp.ars.mapper.ArsAutomationMapper">
+
+    <select id="selectScenarioList" resultType="map">
+        SELECT scenario_id, cmpycd, scenario_nm, is_active, addtime, updtime
+        FROM ars_scenario_mst
+        WHERE cmpycd = #{cmpycd}
+        ORDER BY addtime DESC
+    </select>
+
+    <select id="selectScenarioMaster" resultType="map">
+        SELECT scenario_id, cmpycd, scenario_nm, is_active, addtime, updtime
+        FROM ars_scenario_mst
+        WHERE scenario_id = #{scenarioId}
+    </select>
+
+    <select id="selectScenarioNodes" resultType="com.crmbank.erp.ars.dto.ArsNodeDto">
+        SELECT node_id AS nodeId,
+               scenario_id AS scenarioId,
+               parent_node_id AS parentNodeId,
+               dtmf_key AS dtmfKey,
+               node_type AS nodeType,
+               node_title AS nodeTitle,
+               tts_text AS ttsText,
+               audio_file AS audioFile,
+               target_queue AS targetQueue,
+               target_exten AS targetExten,
+               timeout,
+               fallback_action AS fallbackAction,
+               absence_tts_text AS absenceTtsText,
+               ad_tts_text AS adTtsText,
+               dspord
+        FROM ars_node_tbl
+        WHERE scenario_id = #{scenarioId}
+        ORDER BY dspord ASC, addtime ASC
+    </select>
+
+    <insert id="insertScenarioMaster" parameterType="map">
+        INSERT INTO ars_scenario_mst (scenario_id, cmpycd, scenario_nm, is_active, addtime, updtime)
+        VALUES (#{scenario_id}, #{cmpycd}, #{scenario_nm}, #{is_active}, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE scenario_nm = #{scenario_nm}, is_active = #{is_active}, updtime = NOW()
+    </insert>
+
+    <update id="updateScenarioMaster" parameterType="map">
+        UPDATE ars_scenario_mst
+        SET scenario_nm = #{scenario_nm}, is_active = #{is_active}, updtime = NOW()
+        WHERE scenario_id = #{scenario_id}
+    </update>
+
+    <update id="deactivateOtherScenarios">
+        UPDATE ars_scenario_mst
+        SET is_active = 'N', updtime = NOW()
+        WHERE cmpycd = #{param1} AND scenario_id != #{param2}
+    </update>
+
+    <delete id="deleteScenarioNodes">
+        DELETE FROM ars_node_tbl WHERE scenario_id = #{scenarioId}
+    </delete>
+
+    <insert id="insertNode" parameterType="com.crmbank.erp.ars.dto.ArsNodeDto">
+        INSERT INTO ars_node_tbl (node_id, scenario_id, parent_node_id, dtmf_key, node_type, node_title, tts_text, audio_file, target_queue, target_exten, timeout, fallback_action, absence_tts_text, ad_tts_text, dspord, addtime, updtime)
+        VALUES (#{nodeId}, #{scenarioId}, #{parentNodeId}, #{dtmfKey}, #{nodeType}, #{nodeTitle}, #{ttsText}, #{audioFile}, #{targetQueue}, #{targetExten}, #{timeout}, #{fallbackAction}, #{absenceTtsText}, #{adTtsText}, #{dspord}, NOW(), NOW())
+    </insert>
+
+    <insert id="insertCompileHistory" parameterType="map">
+        INSERT INTO ars_compile_history (scenario_id, compile_json, applied_status, error_msg, applied_by, addtime)
+        VALUES (#{scenario_id}, #{compile_json}, #{applied_status}, #{error_msg}, #{applied_by}, NOW())
+    </insert>
+
+</mapper>
