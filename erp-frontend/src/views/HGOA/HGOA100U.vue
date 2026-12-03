@@ -81,7 +81,7 @@
                         </div>
                         <div class="d-flex gap-2">
                             <button class="btn btn-primary rounded-pill px-4" @click="make_call" :disabled="ctiStore.isTalking">전화하기</button>
-                            <button class="btn btn-outline-info rounded-pill px-4" @click="handle_invite">초대</button>
+                            <button class="btn btn-outline-info rounded-pill px-4" @click="handle_invite" :disabled="!customer_info.email || !customer_info.email.trim()" :title="!customer_info.email ? '고객 이메일 정보 없음' : '채팅 상담 초대장 발송'">초대</button>
                         </div>
 					</div>
                     <div class="ext-data-strip px-3 py-2 bg-light d-flex gap-3 overflow-auto hide-scrollbar">
@@ -170,12 +170,33 @@
 			<aside class="col-md-3 col-lg-3 d-flex flex-column h-100 overflow-hidden">
 				<div class="card shadow-sm border-0 h-100 d-flex flex-column bg-white rounded-3">
                     <div class="card-header bg-dark text-white py-3 px-3 d-flex justify-content-between align-items-center">
-                        <h6 class="fw-bold mb-0 small"><i class="bi bi-chat-dots-fill me-2 text-info"></i>실시간 옴니채널 상담</h6>
+                        <div class="d-flex align-items-center gap-2">
+                            <h6 class="fw-bold mb-0 small"><i class="bi bi-chat-dots-fill me-1 text-info"></i>실시간 옴니채널 상담</h6>
+                            <span v-if="is_customer_left" class="badge bg-danger extra-small px-2"><i class="bi bi-person-x-fill me-1"></i>고객 퇴장함</span>
+                            <span v-else-if="is_customer_joined" class="badge bg-success animate-pulse extra-small px-2"><i class="bi bi-person-check-fill me-1"></i>고객 입장완료</span>
+                            <span v-else-if="is_chat_ready" class="badge bg-warning text-dark extra-small px-2"><i class="bi bi-hourglass-split me-1"></i>초대 대기중</span>
+                        </div>
                         <button class="btn btn-xs btn-outline-info" @click="handle_clear_chat">초기화</button>
                     </div>
+                    <!-- 💡 고객 입장/퇴장 상태 안내 바 -->
+                    <div v-if="is_customer_left" class="bg-danger-subtle text-danger p-2 px-3 border-bottom extra-small fw-bold d-flex align-items-center justify-content-between">
+                        <span><i class="bi bi-door-closed-fill me-1"></i>고객님이 상담실에서 퇴장하셨습니다. (상담을 마무리하세요)</span>
+                        <span class="badge bg-danger text-white">LEFT</span>
+                    </div>
+                    <div v-else-if="is_customer_joined" class="bg-success-subtle text-success p-2 px-3 border-bottom extra-small fw-bold d-flex align-items-center justify-content-between">
+                        <span><i class="bi bi-person-circle me-1"></i>고객님이 실시간 상담실에 접속하셨습니다! 대화를 시작하세요.</span>
+                        <span class="badge bg-success text-white">ONLINE</span>
+                    </div>
+                    <div v-else-if="is_chat_ready" class="bg-warning-subtle text-dark p-2 px-3 border-bottom extra-small fw-bold d-flex align-items-center justify-content-between">
+                        <span><i class="bi bi-envelope-check-fill me-1"></i>초대장 발송 완료! 고객 접속 대기 중...</span>
+                        <span class="badge bg-warning text-dark">WAITING</span>
+                    </div>
                     <div class="chat-log flex-grow-1 p-3 bg-light-blue-subtle overflow-auto" ref="agent_scroll_ref">
-                        <div v-for="(msg, idx) in agent_chat_history" :key="idx" class="message-wrapper" :class="{mine: msg.is_me}">
-                            <div class="message-bubble shadow-sm">{{ msg.text }}</div>
+                        <div v-for="(msg, idx) in agent_chat_history" :key="idx" class="message-wrapper mb-2">
+                            <div v-if="msg.is_system" class="alert alert-info py-2 px-3 extra-small mb-2 text-center rounded-3 shadow-sm border-info-subtle">
+                                <i class="bi bi-info-circle-fill me-1"></i>{{ msg.text }}
+                            </div>
+                            <div v-else class="message-bubble shadow-sm" :class="msg.is_me ? 'bg-primary text-white ms-auto' : 'bg-white text-dark me-auto'">{{ msg.text }}</div>
                         </div>
                         <div v-if="agent_chat_history.length === 0" class="chat-empty text-center text-muted py-5 mt-5">
                             <i class="bi bi-chat-square-quote display-4 opacity-25"></i>
@@ -223,6 +244,9 @@ const filtered_ext_data = ref<any>({}); const result_codes = ref<any[]>([])
 const survey_questions = ref<any[]>([]);
 const call_result = reactive({ rslt_cd: '', memo: '' })
 const agent_chat_history = ref<any[]>([]); const agent_reply_input = ref('')
+const is_chat_ready = ref(false); // 💡 초대 성공 후 대기 상태
+const is_customer_joined = ref(false); // 💡 고객 실시간 접속 완료 상태
+const is_customer_left = ref(false); // 💡 고객 실시간 퇴장 상태
 const timeline_data = ref<any[]>([])
 const is_saving = ref(false)
 const current_rec_file = ref('') // 🚀 [추가] 현재 발신 중인 녹취파일명 보관용
@@ -240,30 +264,75 @@ const parseExtData = (ext: any) => {
 }
 
 const fetch_messages = async () => {
-    if (!customer_info.email) return;
+    const emailKey = (customer_info.email || '').trim().toLowerCase();
+    if (!emailKey) return;
     try {
-        const res = await api.get('/common/chat/messages', { params: { email: customer_info.email } });
-        const list = res.data?.data || [];
-        const reversedList = [...list].reverse();
-        const newHistory = reversedList.filter((m: any) => String(m.message_type).split('.')[0] !== '2').map((m: any) => ({
-            text: m.content || '',
-            is_me: String(m.message_type).split('.')[0] === '1' || m.message_type === 'outgoing'
-        }));
-        if (newHistory.length > 0 && JSON.stringify(newHistory) !== JSON.stringify(agent_chat_history.value)) {
-            agent_chat_history.value = newHistory;
-            nextTick(scrollChatToBottom);
+        const res = await api.get('/common/chat/messages', { params: { email: emailKey } });
+        const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+
+        let hasJoin = false;
+        let hasLeave = false;
+
+        const newHistory = list.map((m: any) => {
+            const t = String(m.message_type).toLowerCase();
+            const isMe = t === '1' || t.includes('outgoing');
+            const txt = m.content || '';
+            const isSys = m.is_system || txt.includes('입장') || txt.includes('퇴장') || txt.includes('[시스템]');
+            if (txt.includes('입장')) {
+                hasJoin = true;
+            }
+            if (txt.includes('퇴장')) {
+                hasLeave = true;
+            }
+            return {
+                text: txt,
+                is_me: isMe,
+                is_system: isSys
+            };
+        });
+
+        if (hasJoin && !hasLeave) {
+            is_customer_joined.value = true;
+            is_customer_left.value = false;
+            is_chat_ready.value = true;
+        } else if (hasLeave) {
+            is_customer_joined.value = false;
+            is_customer_left.value = true;
         }
+
+        // 🚀 기존 화면 메시지를 절대 덮어쓰지 않고, 새로운 메시지만 병합 추가합니다.
+        const combined = [...agent_chat_history.value];
+        for (const msg of newHistory) {
+            if (!combined.some(c => c.text === msg.text)) {
+                combined.push(msg);
+            }
+        }
+        agent_chat_history.value = combined;
+        nextTick(scrollChatToBottom);
     } catch (e) {}
 }
 
 const send_agent_reply = async () => {
     const content = agent_reply_input.value.trim();
-    if (!content || !customer_info.email) return;
+    if (!content) return;
+    if (!customer_info.email) {
+        return vAlertError('상담 대상 고객이 선택되지 않았거나 이메일 정보가 없습니다.');
+    }
+    // 🚀 엔터 입력 시 화면 말풍선에 즉시 반영 (Optimistic UI Update)
+    agent_chat_history.value.push({ text: content, is_me: true });
+    agent_reply_input.value = '';
+    nextTick(scrollChatToBottom);
+
     try {
-        await api.post('/common/chat/reply', { email: customer_info.email, content: content });
-        agent_reply_input.value = '';
+        await api.post('/common/chat/reply', {
+            email: customer_info.email,
+            toemail: customer_info.email,
+            content: content
+        });
         await fetch_messages();
-    } catch (e) { vAlertError('전송 실패'); }
+    } catch (e) {
+        vAlertError('메시지 전송 실패');
+    }
 }
 
 const handle_clear_chat = async () => {
@@ -272,6 +341,9 @@ const handle_clear_chat = async () => {
     try {
         await api.post('/common/chat/clear', { email: customer_info.email });
         agent_chat_history.value = [];
+        is_chat_ready.value = false;
+        is_customer_joined.value = false;
+        is_customer_left.value = false;
         vAlert('초기화되었습니다.');
     } catch (e) { vAlertError('실패'); }
 }
@@ -380,7 +452,8 @@ const init_customer_table = () => {
     customer_table_instance.on("rowClick", (e, row) => {
         const d = row.getData();
         selected_customer.value = d;
-        customer_info.tel_no = d.tel_no; customer_info.email = d.email;
+        customer_info.tel_no = (d.tel_no || '').trim();
+        customer_info.email = (d.email || '').trim().toLowerCase();
         filtered_ext_data.value = parseExtData(d.ext_data);
         session_start_time.value = new Date().toISOString().replace('T', ' ').substring(0, 19);
         fetch_messages();
@@ -409,7 +482,37 @@ const make_call = async () => {
         }
     }
 }
-const handle_invite = async () => { if (customer_info.email) { await api.post('/mail/send-invite', { toEmail: customer_info.email, custNm: selected_customer.value.cust_nm, custcd: selected_customer.value.call_seq.toString() }); vAlert('초대장 발송 완료'); } }
+const handle_invite = async () => {
+    const email = (customer_info.email || '').trim();
+    if (!email) {
+        return vAlertError('고객의 이메일 정보가 존재하지 않아 초대를 진행할 수 없습니다.');
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+        return vAlertError('올바른 이메일 주소 형식이 아닙니다.');
+    }
+    try {
+        const res = await api.post('/mail/send-invite', {
+            toemail: email,
+            custnm: selected_customer.value?.cust_nm || '',
+            custcd: selected_customer.value?.call_seq ? selected_customer.value.call_seq.toString() : ''
+        });
+        if (res.data && res.data.status === 200) {
+            vAlert('초대장이 성공적으로 발송되었습니다.');
+            is_chat_ready.value = true;
+            agent_chat_history.value.push({
+                text: `[시스템] 고객(${email})님께 실시간 상담 초대 메일을 발송했습니다. 고객이 초대 링크를 클릭할 때까지 잠시 대기해 주세요.`,
+                is_system: true
+            });
+            nextTick(scrollChatToBottom);
+        } else {
+            vAlertError(res.data?.message || '초대장 발송에 실패했습니다.');
+        }
+    } catch (e: any) {
+        const errorMsg = e.response?.data?.message || e.message || '초대장 발송 중 오류가 발생했습니다.';
+        vAlertError(errorMsg);
+    }
+}
 
 let messageInterval: any = null;
 

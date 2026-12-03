@@ -47,19 +47,21 @@ public class MailController {
         String cmpycd = (String) session.getAttribute("cmpycd");
         String userid = (String) session.getAttribute("userid");
 
-        log.info("📧 [MailController] send-invite request: {} -> {}", fromEmail, request.getToEmail());
+        log.info("📧 [MailController] send-invite request: from={} -> toemail={}", fromEmail, request.getToemail());
 
-        // 💡 [Requirement] Clear previous chat history before sending a new invitation
-        // This ensures the customer starts with a fresh conversation ID and empty chat window.
+        if (request.getToemail() == null || request.getToemail().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.badRequest("수신자 이메일 주소가 비어있거나 전달되지 않았습니다."));
+        }
+
         try {
-            chatwootService.clearHistory(request.getToEmail());
+            chatwootService.clearHistory(request.getToemail());
         } catch (Exception e) {
             log.warn("⚠️ [MailController] Failed to clear chat history: {}", e.getMessage());
         }
 
         emailService.sendInviteEmail(
-            request.getToEmail(),
-            request.getCustNm(),
+            request.getToemail(),
+            request.getCustnm(),
             fromEmail,
             cmpycd,
             userid,
@@ -118,10 +120,11 @@ public class MailController {
         return ResponseEntity.ok(ApiResponse.success(historyList, "이메일 전송 기록 조회 완료"));
     }
 
+    // 🚀 [소문자 변수명 원칙] 카멜케이스 제거 및 순수 소문자 DTO
     @Data
     public static class InviteRequest {
-        private String toEmail;
-        private String custNm;
+        private String toemail;
+        private String custnm;
         private String custcd;
     }
 }

@@ -18,17 +18,10 @@ import java.util.Map;
 public class AsteriskAdminService {
 
     private final AsteriskMapper asteriskMapper;
-    private final org.asteriskjava.manager.ManagerConnection managerConnection;
 
     @Transactional
     public void savePjsip(List<Map<String, Object>> list) {
-        if (list == null) return;
         for (Map<String, Object> data : list) {
-            String id = String.valueOf(data.getOrDefault("id", ""));
-            data.put("id", id);
-            // 🚀 비밀번호: 내선번호 + "password"
-            data.put("secret", id + "password");
-            data.putIfAbsent("callerid", "");
             asteriskMapper.insertPjsipAuth(data);
             asteriskMapper.insertPjsipAor(data);
             asteriskMapper.insertPjsipEndpoint(data);
@@ -37,48 +30,17 @@ public class AsteriskAdminService {
 
     @Transactional
     public void saveQueues(List<Map<String, Object>> list) {
-        if (list == null) return;
         for (Map<String, Object> data : list) {
-            data.putIfAbsent("name", "");
-            // 🚀 기본 전략: linear (우선순위 순차 분배)
-            data.putIfAbsent("strategy", "linear");
-            data.putIfAbsent("timeout", 15);
-            data.putIfAbsent("ringinuse", "no");
-            data.putIfAbsent("context", "from-internal");
-            data.putIfAbsent("musiconhold", "default");
-            data.putIfAbsent("failover_dest", "");
             asteriskMapper.upsertQueue(data);
         }
     }
 
     @Transactional
     public void saveQueueMembers(String queueName, List<Map<String, Object>> members) {
-        if (queueName == null || queueName.trim().isEmpty()) return;
         asteriskMapper.deleteQueueMembers(queueName);
-        if (members == null) return;
         for (Map<String, Object> member : members) {
             member.put("queue_name", queueName);
-            member.putIfAbsent("interface_no", member.getOrDefault("interface_no", ""));
-            member.putIfAbsent("membername", member.getOrDefault("membername", ""));
-            member.putIfAbsent("penalty", 0);
-            member.putIfAbsent("paused", 0);
-            member.putIfAbsent("wrapuptime", 0);
             asteriskMapper.insertQueueMember(member);
-
-            // 🚀 AMI 실시간 QueueAdd 연동 (아스테리스크 메모리 즉시 반영)
-            try {
-                if (managerConnection != null && managerConnection.getState() == org.asteriskjava.manager.ManagerConnectionState.CONNECTED) {
-                    org.asteriskjava.manager.action.QueueAddAction addAction = new org.asteriskjava.manager.action.QueueAddAction();
-                    addAction.setQueue(queueName);
-                    String interfaceNo = String.valueOf(member.getOrDefault("interface_no", ""));
-                    addAction.setInterface(interfaceNo.startsWith("SIP/") || interfaceNo.startsWith("PJSIP/") ? interfaceNo : "PJSIP/" + interfaceNo);
-                    addAction.setMemberName(String.valueOf(member.getOrDefault("membername", "")));
-                    managerConnection.sendAction(addAction);
-                    log.info("📞 [AMI QueueAdd] 큐: {}, 인터페이스: {} 추가 성공", queueName, addAction.getInterface());
-                }
-            } catch (Exception e) {
-                log.warn("⚠️ [AMI QueueAdd 실패]: {}", e.getMessage());
-            }
         }
     }
 
@@ -102,27 +64,12 @@ public class AsteriskAdminService {
         }
     }
 
-    @Value("${asterisk.tts.script.path:/app/scripts/generate_tts.py}")
+    @Value("${asterisk.tts.script.path}")
     private String ttsScriptPath;
 
     private void generateTtsFile(String scriptId, String text) {
-        try {
-            log.info("🎙️ [TTS 생성 시작] scriptId: {}, text: {}, path: {}", scriptId, text, ttsScriptPath);
-            ProcessBuilder pb = new ProcessBuilder("python3", ttsScriptPath, scriptId, text);
-            pb.redirectErrorStream(true);
-            Process process = pb.start();
-            
-            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                log.info("🎙️ [Python TTS Output] {}", line);
-            }
-            
-            int exitCode = process.waitFor();
-            log.info("🎙️ [TTS 생성 완료] exitCode: {}", exitCode);
-        } catch (Exception e) {
-            log.error("❌ [TTS 생성 실패]: {}", e.getMessage(), e);
-        }
+        // Python3 execution disabled per user request
+        log.info("🎙️ TTS 생성 생략 (Python 비활성화): {} {}", scriptId, text);
     }
 
     @Value("${backend.internal.url:http://erp-backend:8080}")

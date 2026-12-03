@@ -1,7 +1,5 @@
 package com.crmbank.erp.ars.service;
 
-import com.crmbank.erp.ars.dto.ArsNodeDto;
-import com.crmbank.erp.ars.dto.ArsScenarioRequestDto;
 import com.crmbank.erp.ars.mapper.ArsAutomationMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -12,9 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.time.DayOfWeek;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.*;
 
 @Slf4j
@@ -23,7 +18,6 @@ import java.util.*;
 public class ArsAutomationService {
 
     private final ArsAutomationMapper arsAutomationMapper;
-    private final ArsCompilerService arsCompilerService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${asterisk.tts.script.path:/app/scripts/generate_tts.py}")
@@ -43,54 +37,16 @@ public class ArsAutomationService {
         return result;
     }
 
-    public String checkOpenStatus() {
-        ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
-        DayOfWeek dow = now.getDayOfWeek();
-        int hour = now.getHour();
-
-        log.info("⏰ [ARS Time Check API] Current KST time: {}, dow: {}, hour: {}", now, dow, hour);
-
-        if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) {
-            return "CLOSING_HOLIDAY";
-        }
-        if (hour < 9 || hour >= 18) {
-            return "CLOSING_WEEKDAY";
-        }
-        return "OPEN";
-    }
-
     @Transactional
-    public void saveScenario(ArsScenarioRequestDto payload, String cmpycd, String userid) {
-        log.info("🚀 [ARS Service] saveScenario ENTRY. cmpycd={}, userid={}, payload={}", cmpycd, userid, payload);
-        if (payload == null) {
-            log.error("❌ [ARS Service] payload is NULL!");
-            throw new IllegalArgumentException("ARS 시나리오 페이로드가 비어있습니다.");
-        }
+    public void saveScenario(Map<String, Object> payload, String cmpycd, String userid) {
+        String scenarioId = (String) payload.get("scenarioId");
+        String scenarioNm = (String) payload.get("scenarioNm");
+        String isActive = (String) payload.getOrDefault("isActive", "N");
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) payload.get("nodes");
 
-        try {
-            log.info("📥 [ARS DTO Payload JSON] {}", objectMapper.writeValueAsString(payload));
-        } catch (Exception e) {
-            log.warn("⚠️ [ARS JSON Serialization failed]: {}", e.getMessage());
-        }
-
-        String scenarioId = payload.getScenarioId();
         if (scenarioId == null || scenarioId.trim().isEmpty()) {
             scenarioId = "SCN_" + System.currentTimeMillis();
         }
-
-        String scenarioNm = payload.getScenarioNm();
-        if (scenarioNm == null || scenarioNm.trim().isEmpty()) {
-            scenarioNm = "기본 ARS 시나리오";
-        }
-
-        String isActive = payload.getIsActive();
-        if (isActive == null || isActive.trim().isEmpty()) {
-            isActive = "Y";
-        }
-
-        List<ArsNodeDto> nodes = payload.getNodes();
-        log.info("📊 [ARS Service] Parsed scenarioId={}, scenarioNm={}, isActive={}, nodesCount={}", 
-            scenarioId, scenarioNm, isActive, (nodes != null ? nodes.size() : 0));
 
         Map<String, Object> masterParams = new HashMap<>();
         masterParams.put("scenario_id", scenarioId);
@@ -98,67 +54,40 @@ public class ArsAutomationService {
         masterParams.put("scenario_nm", scenarioNm);
         masterParams.put("is_active", isActive);
         arsAutomationMapper.insertScenarioMaster(masterParams);
-        log.info("💾 [ARS Service] Master saved successfully.");
-
-        if ("Y".equals(isActive)) {
-            arsAutomationMapper.deactivateOtherScenarios(cmpycd, scenarioId);
-            log.info("🔄 [ARS Service] Deactivated other scenarios for cmpycd={}", cmpycd);
-        }
 
         // 기존 노드 삭제 후 재생성
         arsAutomationMapper.deleteScenarioNodes(scenarioId);
-        log.info("🗑️ [ARS Service] Deleted existing nodes for scenarioId={}", scenarioId);
 
         if (nodes != null) {
             int dspord = 0;
-            for (ArsNodeDto node : nodes) {
-                if (node.getNodeId() == null || node.getNodeId().trim().isEmpty()) {
-                    node.setNodeId("NODE_" + UUID.randomUUID().toString().substring(0, 8));
+            for (Map<String, Object> node : nodes) {
+                String nodeId = (String) node.get("nodeId");
+                if (nodeId == null || nodeId.trim().isEmpty()) {
+                    nodeId = "NODE_" + UUID.randomUUID().toString().substring(0, 8);
                 }
-                node.setScenarioId(scenarioId);
-                if (node.getDtmfKey() == null || node.getDtmfKey().trim().isEmpty()) {
-                    node.setDtmfKey("DEFAULT");
-                }
-                if (node.getNodeType() == null || node.getNodeType().trim().isEmpty()) {
-                    node.setNodeType("MENU");
-                }
-                if (node.getNodeTitle() == null || node.getNodeTitle().trim().isEmpty()) {
-                    node.setNodeTitle("새 블록");
-                }
-                if (node.getTimeout() == null) {
-                    node.setTimeout(25);
-                }
-                if (node.getFallbackAction() == null || node.getFallbackAction().trim().isEmpty()) {
-                    node.setFallbackAction("AD_HOLD");
-                }
-
-                node.setAudioFile(node.getNodeId() + ".wav");
-                node.setDspord(dspord++);
-
-                log.info("➕ [ARS Service] Inserting node: id={}, title={}, type={}, dtmf={}, tts={}", 
-                    node.getNodeId(), node.getNodeTitle(), node.getNodeType(), node.getDtmfKey(), node.getTtsText());
+                String ttsText = (String) node.get("ttsText");
+                String audioFile = nodeId + ".wav";
 
                 // TTS 음원 생성 실행
-                if (node.getTtsText() != null && !node.getTtsText().trim().isEmpty()) {
-                    generateTtsFile(node.getNodeId(), node.getTtsText());
-                }
-                if (node.getAbsenceTtsText() != null && !node.getAbsenceTtsText().trim().isEmpty()) {
-                    generateTtsFile(node.getNodeId() + "_abs", node.getAbsenceTtsText());
-                }
-                if (node.getAdTtsText() != null && !node.getAdTtsText().trim().isEmpty()) {
-                    generateTtsFile(node.getNodeId() + "_ad", node.getAdTtsText());
+                if (ttsText != null && !ttsText.trim().isEmpty()) {
+                    generateTtsFile(nodeId, ttsText);
                 }
 
-                arsAutomationMapper.insertNode(node);
+                Map<String, Object> nodeParams = new HashMap<>();
+                nodeParams.put("node_id", nodeId);
+                nodeParams.put("scenario_id", scenarioId);
+                nodeParams.put("parent_node_id", node.get("parentNodeId"));
+                nodeParams.put("dtmf_key", node.getOrDefault("dtmfKey", "DEFAULT"));
+                nodeParams.put("node_type", node.getOrDefault("nodeType", "MENU"));
+                nodeParams.put("node_title", node.getOrDefault("nodeTitle", "새 블록"));
+                nodeParams.put("tts_text", ttsText);
+                nodeParams.put("audio_file", audioFile);
+                nodeParams.put("target_queue", node.get("targetQueue"));
+                nodeParams.put("target_exten", node.get("targetExten"));
+                nodeParams.put("dspord", dspord++);
+
+                arsAutomationMapper.insertNode(nodeParams);
             }
-        }
-        log.info("✨ [ARS Service] All nodes inserted successfully.");
-
-        // 컴파일 및 아스테리스크 다이얼플랜 동적 반영 실행
-        try {
-            arsCompilerService.compileAndApply(scenarioId);
-        } catch (Exception e) {
-            log.error("❌ [ARS Compiler] 아스테리스크 다이얼플랜 컴파일 적용 실패: {}", e.getMessage(), e);
         }
 
         // 컴파일 이력 저장

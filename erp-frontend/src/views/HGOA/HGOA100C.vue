@@ -28,8 +28,11 @@
 				</header>
 
 				<main class="chat-timeline flex-grow-1 p-3 overflow-auto bg-light d-flex flex-column" ref="scrollRef">
-					<div v-for="(msg, idx) in chatHistory" :key="idx" class="message-wrapper d-flex mb-3 animate-fade-in" :class="msg.isMe ? 'justify-content-end' : 'justify-content-start'">
-						<div class="message-group" :class="msg.isMe ? 'text-end' : 'text-start'">
+					<div v-for="(msg, idx) in chatHistory" :key="idx" class="message-wrapper d-flex mb-3 animate-fade-in" :class="msg.isSystem ? 'justify-content-center' : (msg.isMe ? 'justify-content-end' : 'justify-content-start')">
+						<div v-if="msg.isSystem" class="alert alert-info py-1 px-3 extra-small mb-1 text-center rounded-3 shadow-sm border-info-subtle opacity-75" style="font-size: 0.7rem;">
+							{{ msg.text }}
+						</div>
+						<div v-else class="message-group" :class="msg.isMe ? 'text-end' : 'text-start'">
 							<div class="message-bubble p-2 px-3 shadow-sm" :class="msg.isMe ? 'bg-primary text-white user-msg' : 'bg-white text-dark agent-msg'">{{ msg.text }}</div>
 							<div class="message-time mt-1 text-muted" style="font-size: 0.6rem;">{{ msg.time }}</div>
 						</div>
@@ -56,8 +59,8 @@ import { useRoute } from 'vue-router'
 import { api } from '@/utils/axios'
 
 const route = useRoute(); const scrollRef = ref<HTMLElement | null>(null)
-const customerName = ref(route.query.name as string || '고객')
-const customerEmail = ref(route.query.email as string || '')
+const customerName = ref((route.query.name as string || '고객').trim())
+const customerEmail = ref((route.query.email as string || '').trim().toLowerCase())
 const messageInput = ref(''); const isSending = ref(false); const chatHistory = ref<any[]>([])
 let pollInterval: any = null; const currentTime = ref(new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false}))
 
@@ -65,20 +68,31 @@ const fetchMessages = async () => {
     if (!customerEmail.value) return;
     try {
         const res = await api.get('/common/chat/messages', { params: { email: customerEmail.value } });
-        const list = res.data?.data || [];
-        const reversedList = [...list].reverse();
-        const newHistory = reversedList.filter((m: any) => !String(m.message_type).includes('2')).map((m: any) => {
+        const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+        const newHistory = list.map((m: any) => {
             const t = String(m.message_type).toLowerCase();
+            const isMe = t === '0' || t.includes('incoming');
+            const txt = m.content || '';
+            const isSys = m.is_system || txt.includes('[고객 입장]') || txt.includes('[고객 퇴장]') || txt.includes('[시스템]');
+            const timeStr = m.created_at
+                ? (typeof m.created_at === 'number' ? new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12: false}) : new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12: false}))
+                : new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12: false});
             return {
-                text: m.content,
-                isMe: t.includes('incoming') || t.includes('0'),
-                time: new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12: false})
+                text: txt,
+                isMe: isMe,
+                isSystem: isSys,
+                time: timeStr
             };
         });
-        if (JSON.stringify(newHistory) !== JSON.stringify(chatHistory.value.filter(h => !h.isOptimistic))) {
-            chatHistory.value = newHistory;
-            nextTick(scrollToBottom);
+        // 🚀 기존 화면 메시지를 절대 덮어쓰지 않고, 새로운 메시지만 병합 추가합니다.
+        const combined = [...chatHistory.value];
+        for (const msg of newHistory) {
+            if (!combined.some(c => c.text === msg.text)) {
+                combined.push(msg);
+            }
         }
+        chatHistory.value = combined;
+        nextTick(scrollToBottom);
     } catch (e) {}
 }
 
@@ -95,8 +109,115 @@ const handleSend = async () => {
 }
 
 const scrollToBottom = () => { if (scrollRef.value) scrollRef.value.scrollTop = scrollRef.value.scrollHeight; }
-onMounted(() => { if (customerEmail.value) { fetchMessages(); pollInterval = setInterval(fetchMessages, 3000); } });
-onUnmounted(() => { if (pollInterval) clearInterval(pollInterval); });
+
+let customerSocket: WebSocket | null = null;
+
+const notifyCustomerJoin = async () => {
+    if (!customerEmail.value) return;
+    try {
+        await api.post('/common/chat/inquiry', {
+            email: customerEmail.value,
+            name: customerName.value,
+            content: `👋 [고객 입장] 고객(${customerName.value})님이 실시간 상담실에 접속하셨습니다.`
+        });
+    } catch (e) {}
+}
+
+const initCustomerSocket = () => {
+    if (!customerEmail.value) return;
+    try {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const host = window.location.host;
+        const wsUrl = `${protocol}//${host}/api/ws/cti?exten=cust_${encodeURIComponent(customerEmail.value)}`;
+
+        customerSocket = new WebSocket(wsUrl);
+
+        customerSocket.onopen = async () => {
+            console.log('✅ [고객 모바일] 웹소켓 연결 성공');
+            try {
+                await fetchMessages();
+            } catch (e) {}
+        };
+
+        customerSocket.onmessage = () => {
+            fetchMessages();
+        };
+
+        customerSocket.onclose = () => {
+            console.log('⚠️ [고객 모바일] 웹소켓 연결 해제');
+        };
+
+        customerSocket.onerror = (err) => {
+            console.error('❌ [고객 모바일] 웹소켓 연결 에러:', err);
+        };
+    } catch (e) {
+        console.error('❌ [고객 모바일] 웹소켓 생성 실패:', e);
+    }
+}
+
+const notifyCustomerLeave = () => {
+    if (!customerEmail.value) return;
+    try {
+        if (customerSocket) {
+            customerSocket.close();
+            customerSocket = null;
+        }
+        const payload = JSON.stringify({
+            email: customerEmail.value,
+            name: customerName.value,
+            content: `🚪 [고객 퇴장] 고객(${customerName.value})님이 실시간 상담실에서 퇴장하셨습니다.`
+        });
+        if (navigator.sendBeacon) {
+            const blob = new Blob([payload], { type: 'application/json' });
+            navigator.sendBeacon('/api/common/chat/inquiry', blob);
+        } else {
+            api.post('/common/chat/inquiry', JSON.parse(payload));
+        }
+    } catch (e) {}
+}
+
+const handleBeforeUnload = () => {
+    notifyCustomerLeave();
+}
+
+const getQueryParam = (paramName: string): string => {
+    const fromRoute = route.query[paramName] as string;
+    if (fromRoute && fromRoute.trim()) {
+        return fromRoute.trim();
+    }
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const val = urlParams.get(paramName);
+        if (val && val.trim()) {
+            return decodeURIComponent(val.trim());
+        }
+    } catch (e) {}
+    return '';
+}
+
+onMounted(async () => {
+    const email = getQueryParam('email').toLowerCase();
+    const name = getQueryParam('name') || '고객';
+
+    if (email) {
+        customerEmail.value = email;
+        customerName.value = name;
+
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        await notifyCustomerJoin();
+        initCustomerSocket();
+        await fetchMessages();
+        pollInterval = setInterval(fetchMessages, 3000);
+    } else {
+        console.warn('⚠️ [고객 모바일] URL 파라미터에서 이메일 주소를 추출할 수 없습니다.');
+    }
+});
+
+onUnmounted(() => {
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+    notifyCustomerLeave();
+    if (pollInterval) clearInterval(pollInterval);
+});
 </script>
 
 <style scoped>

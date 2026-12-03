@@ -57,13 +57,13 @@ public class EmailService {
     private final String FIXED_FROM_EMAIL = "jwlee6312@gmail.com";
     private final String BRAND_NAME = "SmartCore";
 
-    @Value("${frontend.url:http://localhost:5173}")
+    @Value("${frontend.url:${FRONTEND_URL:http://smart-erp.duckdns.org:18889}}")
     private String frontendUrl;
 
     /**
      * 💡 실시간 상담실 초대 메일 발송
      */
-    public void sendInviteEmail(String toEmail, String custNm, String fromEmail, String cmpycd, String userid, String custcd) {
+    public void sendInviteEmail(String toEmail, String custNm, String fromEmail, String cmpycd, String userid, String custcd) throws Exception {
         EmailSendHistoryDto historyDto = new EmailSendHistoryDto();
         
         String inviteUrl = "";
@@ -97,10 +97,11 @@ public class EmailService {
 
             mailSender.send(message);
             historyDto.setSendyn("Y");
-            log.info("✅ [EmailService] 메일 발송 완료");
+            log.info("✅ [EmailService] 메일 실제 전송 성공: {}", toEmail);
         } catch (Exception e) {
             log.error("❌ [EmailService] 메일 발송 실패: {}", e.getMessage(), e);
             historyDto.setSendyn("N");
+            throw e; // 🚀 [필수] 메일 실제 전송 실패 시 예외를 던져 백엔드가 200 성공을 칭하지 못하게 차단
         } finally {
             saveHistory(historyDto, cmpycd, "700", "INV-" + System.currentTimeMillis(), userid, custcd, toEmail, subject, inviteUrl);
         }

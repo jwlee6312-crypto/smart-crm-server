@@ -15,22 +15,8 @@
         WHERE scenario_id = #{scenarioId}
     </select>
 
-    <select id="selectScenarioNodes" resultType="com.crmbank.erp.ars.dto.ArsNodeDto">
-        SELECT node_id AS nodeId,
-               scenario_id AS scenarioId,
-               parent_node_id AS parentNodeId,
-               dtmf_key AS dtmfKey,
-               node_type AS nodeType,
-               node_title AS nodeTitle,
-               tts_text AS ttsText,
-               audio_file AS audioFile,
-               target_queue AS targetQueue,
-               target_exten AS targetExten,
-               timeout,
-               fallback_action AS fallbackAction,
-               absence_tts_text AS absenceTtsText,
-               ad_tts_text AS adTtsText,
-               dspord
+    <select id="selectScenarioNodes" resultType="map">
+        SELECT node_id, scenario_id, parent_node_id, dtmf_key, node_type, node_title, tts_text, audio_file, target_queue, target_exten, dspord
         FROM ars_node_tbl
         WHERE scenario_id = #{scenarioId}
         ORDER BY dspord ASC, addtime ASC
@@ -48,19 +34,13 @@
         WHERE scenario_id = #{scenario_id}
     </update>
 
-    <update id="deactivateOtherScenarios">
-        UPDATE ars_scenario_mst
-        SET is_active = 'N', updtime = NOW()
-        WHERE cmpycd = #{param1} AND scenario_id != #{param2}
-    </update>
-
     <delete id="deleteScenarioNodes">
         DELETE FROM ars_node_tbl WHERE scenario_id = #{scenarioId}
     </delete>
 
-    <insert id="insertNode" parameterType="com.crmbank.erp.ars.dto.ArsNodeDto">
-        INSERT INTO ars_node_tbl (node_id, scenario_id, parent_node_id, dtmf_key, node_type, node_title, tts_text, audio_file, target_queue, target_exten, timeout, fallback_action, absence_tts_text, ad_tts_text, dspord, addtime, updtime)
-        VALUES (#{nodeId}, #{scenarioId}, #{parentNodeId}, #{dtmfKey}, #{nodeType}, #{nodeTitle}, #{ttsText}, #{audioFile}, #{targetQueue}, #{targetExten}, #{timeout}, #{fallbackAction}, #{absenceTtsText}, #{adTtsText}, #{dspord}, NOW(), NOW())
+    <insert id="insertNode" parameterType="map">
+        INSERT INTO ars_node_tbl (node_id, scenario_id, parent_node_id, dtmf_key, node_type, node_title, tts_text, audio_file, target_queue, target_exten, dspord, addtime, updtime)
+        VALUES (#{node_id}, #{scenario_id}, #{parent_node_id}, #{dtmf_key}, #{node_type}, #{node_title}, #{tts_text}, #{audio_file}, #{target_queue}, #{target_exten}, #{dspord}, NOW(), NOW())
     </insert>
 
     <insert id="insertCompileHistory" parameterType="map">
