@@ -278,7 +278,9 @@ const fetch_messages = async () => {
             const isMe = t === '1' || t.includes('outgoing');
             const txt = m.content || '';
             const isSys = m.is_system || txt.includes('입장') || txt.includes('퇴장') || txt.includes('[시스템]');
-            if (txt.includes('입장')) {
+
+            // 🚀 고객메시지(message_type: 0) 수신 시 또는 '입장' 키워드 수신 시 입장 확정
+            if (txt.includes('입장') || t === '0' || t.includes('incoming')) {
                 hasJoin = true;
             }
             if (txt.includes('퇴장')) {
@@ -300,13 +302,22 @@ const fetch_messages = async () => {
             is_customer_left.value = true;
         }
 
-        // 🚀 기존 화면 메시지를 절대 덮어쓰지 않고, 새로운 메시지만 병합 추가합니다.
+        // 🚀 기존 대기 멘트 및 메시지 유지하며 새 메시지 병합 추가
         const combined = [...agent_chat_history.value];
         for (const msg of newHistory) {
             if (!combined.some(c => c.text === msg.text)) {
                 combined.push(msg);
             }
         }
+
+        // 🚀 고객 입장 감지 시 우측 대화창에 [고객 입장] 알림 메시지 자동 보강
+        if (hasJoin && !hasLeave && !combined.some(c => c.text.includes('입장하셨습니다') || c.text.includes('[고객 입장]'))) {
+            combined.push({
+                text: `👋 [고객 입장] 고객님이 실시간 상담실에 접속하셨습니다.`,
+                is_system: true
+            });
+        }
+
         agent_chat_history.value = combined;
         nextTick(scrollChatToBottom);
     } catch (e) {}
@@ -324,6 +335,16 @@ const send_agent_reply = async () => {
     nextTick(scrollChatToBottom);
 
     try {
+        // 🚀 [100% 웹소켓 실시간 전송] 상담원 메시지 입력 시 고객 모바일로 소켓 패킷 즉시 전송
+        if (agentSocket && agentSocket.readyState === WebSocket.OPEN) {
+            agentSocket.send(JSON.stringify({
+                type: 'CHAT_MESSAGE',
+                email: customer_info.email,
+                content: content,
+                message_type: '1'
+            }));
+        }
+
         await api.post('/common/chat/reply', {
             email: customer_info.email,
             toemail: customer_info.email,
@@ -515,9 +536,95 @@ const handle_invite = async () => {
 }
 
 let messageInterval: any = null;
+let agentSocket: WebSocket | null = null;
+let agentPingInterval: any = null;
+
+const initAgentSocket = () => {
+    try {
+        const exten = authStore.inner_no || '101';
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const host = window.location.host;
+        const wsUrl = `${protocol}//${host}/api/ws/cti?exten=${encodeURIComponent(exten)}`;
+
+        agentSocket = new WebSocket(wsUrl);
+
+        agentSocket.onopen = () => {
+            console.log('✅ [상담원 화면] CTI 실시간 웹소켓 연결 성공!');
+            // 🚀 [25초 주기 핑퐁 하트비트] 상담 시 자료 검색 및 장시간 대기 타임아웃 완벽 방어
+            if (agentPingInterval) clearInterval(agentPingInterval);
+            agentPingInterval = setInterval(() => {
+                if (agentSocket && agentSocket.readyState === WebSocket.OPEN) {
+                    agentSocket.send(JSON.stringify({ type: 'PING' }));
+                }
+            }, 25000);
+        };
+
+        agentSocket.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                console.log('📡 [상담원 CTI WS 수신]:', data);
+
+                if (data.type === 'CHAT_MESSAGE') {
+                    const incomingEmail = (data.email || '').trim().toLowerCase();
+                    const currentEmail = (customer_info.email || '').trim().toLowerCase();
+
+                    if (incomingEmail && incomingEmail === currentEmail && data.content) {
+                        if (data.message_type === '0' || data.message_type === 0) {
+                            if (!agent_chat_history.value.some(c => c.text === data.content)) {
+                                agent_chat_history.value.push({
+                                    text: data.content,
+                                    is_me: false,
+                                    is_system: false
+                                });
+                                nextTick(scrollChatToBottom);
+                            }
+                        }
+                    }
+                    fetch_messages();
+                } else if (data.type === 'CUSTOMER_JOIN' || data.type === 'CUSTOMER_SOCKET_ACTIVE') {
+                    const incomingEmail = (data.email || '').trim().toLowerCase();
+                    const currentEmail = (customer_info.email || '').trim().toLowerCase();
+
+                    if (incomingEmail && incomingEmail === currentEmail) {
+                        is_customer_joined.value = true;
+                        is_customer_left.value = false;
+                        is_chat_ready.value = true;
+
+                        if (!agent_chat_history.value.some(c => c.text.includes('입장하셨습니다') || c.text.includes('[고객 입장]'))) {
+                            agent_chat_history.value.push({
+                                text: `👋 [소켓 상호 연결 성공] 고객(${data.name || '고객'})님이 실시간 웹소켓 통신 연결에 성공했습니다!`,
+                                is_system: true
+                            });
+                            nextTick(scrollChatToBottom);
+                        }
+                    }
+                } else if (data.type === 'CUSTOMER_LEAVE') {
+                    const incomingEmail = (data.email || '').trim().toLowerCase();
+                    const currentEmail = (customer_info.email || '').trim().toLowerCase();
+
+                    if (incomingEmail && incomingEmail === currentEmail) {
+                        is_customer_joined.value = false;
+                        is_customer_left.value = true;
+                    }
+                }
+            } catch (e) {}
+        };
+
+        agentSocket.onclose = () => {
+            console.log('⚠️ [상담원 화면] CTI 웹소켓 해제 -> 2초 후 자동 재연결 시도');
+            if (agentPingInterval) clearInterval(agentPingInterval);
+            setTimeout(() => {
+                if (!agentSocket || agentSocket.readyState === WebSocket.CLOSED) {
+                    initAgentSocket();
+                }
+            }, 2000);
+        };
+    } catch (e) {}
+}
 
 onMounted(() => {
     init_customer_table();
+    initAgentSocket(); // 🚀 [필수] 상담원 실시간 CTI 웹소켓 엔진 가동!
     api.get('/crm/outbound/camp-list').then(res => campaigns.value = res.data);
     fetchCrmSelectData('920').then(res => result_codes.value = res);
     messageInterval = setInterval(fetch_messages, 3000);
@@ -525,6 +632,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     if (messageInterval) clearInterval(messageInterval);
+    if (agentSocket) { agentSocket.close(); agentSocket = null; }
     if (customer_table_instance) { customer_table_instance.destroy(); customer_table_instance = null; }
 });
 </script>

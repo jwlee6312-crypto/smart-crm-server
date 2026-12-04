@@ -78,6 +78,13 @@ const routes = [
 
 const router = createRouter({ history: createWebHistory(), routes })
 
+const isPublicRoute = (path: string) => {
+    return path.startsWith('/auth/login') ||
+           path.startsWith('/HGOA/HGOA100C') ||
+           path.includes('HGOA100C') ||
+           path.startsWith('/manual');
+}
+
 // 💡 직접 접속 시에도 튕기지 않도록 패턴 허용 (H로 시작하는 업무 페이지 허용)
 router.beforeEach(async (to, from, next) => {
 	const authStore = useAuthStore();
@@ -91,9 +98,12 @@ router.beforeEach(async (to, from, next) => {
         return next('/auth/login')
     }
 
-	if (to.path === '/auth/login') return next()
+	// 🚀 [해결 핵심] 고객 모바일 상담실(/HGOA/HGOA100C) 및 로그인 경로는 로그인 체크 없이 무조건 즉시 진입!
+	if (isPublicRoute(to.path) || to.meta?.isPublic) {
+		return next();
+	}
 
-    // 🚀 [해결 핵심] 회사코드와 사용자ID가 100% 들어있는지 이중 체크
+    // 2. 직원 전용 ERP 페이지 세션 검증
 	const active = await checkSession()
 	if (active && authStore.cmpycd && authStore.userid) {
         return next()

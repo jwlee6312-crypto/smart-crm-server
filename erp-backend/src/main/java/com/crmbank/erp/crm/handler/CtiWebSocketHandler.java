@@ -41,6 +41,45 @@ public class CtiWebSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
+        String payload = message.getPayload();
+
+        // 🚀 [하트비트 핑퐁] PING 메세지 수신 시 PONG 즉시 응답으로 세션 유휴 끊김 방지
+        if (payload != null && (payload.contains("\"PING\"") || payload.contains("\"ping\""))) {
+            if (session.isOpen()) {
+                session.sendMessage(new TextMessage("{\"type\":\"PONG\"}"));
+            }
+            return;
+        }
+
+        log.info("📩 [CTI WS RECV] Session [{}], Payload: {}", session.getId(), payload);
+
+        try {
+            // 🚀 고객 웹소켓에서 송신된 입장/대화 신호를 모든 활성 상담원 세션으로 실시간 전파
+            broadcast(payload);
+        } catch (Exception e) {
+            log.error("❌ [CTI WS BROADCAST FAIL] {}", e.getMessage());
+        }
+    }
+
+    public void broadcast(String message) {
+        TextMessage textMessage = new TextMessage(message);
+        for (List<WebSocketSession> sList : SESSIONS.values()) {
+            if (sList != null) {
+                for (WebSocketSession s : sList) {
+                    if (s.isOpen()) {
+                        try {
+                            s.sendMessage(textMessage);
+                        } catch (IOException e) {
+                            log.error("❌ [CTI WS Broadcast Error] {}", e.getMessage());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         String exten = getExtension(session);
         if (exten != null) {
@@ -50,7 +89,7 @@ public class CtiWebSocketHandler extends TextWebSocketHandler {
                 if (sessions.isEmpty()) {
                     SESSIONS.remove(exten);
                 }
-                log.info("🏠 [CTI WS] 상담원 세션 종료: [{}], 남은 세션 수: {}", exten, sessions.size());
+                log.info("🏠 [CTI WS] 세션 종료: [{}], 남은 세션 수: {}", exten, sessions.size());
             }
         }
     }

@@ -47,15 +47,19 @@ public class CommService {
         if (userInfoRaw == null) throw new Exception("사용자 정보를 찾을 수 없습니다.");
         Map<String, Object> userInfo = normalize(userInfoRaw);
 
-        // 🚀 비밀번호 체크 (대소문자 무시 비교)
+        // 🚀 비밀번호 체크 (SHA-256 암호문 및 DB 평문 비밀번호 모두 100% 호환 승인)
         String dbPw = String.valueOf(userInfo.getOrDefault("pw", "")).trim();
         if (dbPw.isEmpty()) dbPw = String.valueOf(userInfo.getOrDefault("passwd", "")).trim();
         
-        String inputPwEnc = com.crmbank.erp.comm.util.SecurityUtil.encryptSha256(passwd);
-        log.info("🔍 [LOGIN DEBUG] Input password SHA-256: [{}], DB password: [{}]", inputPwEnc, dbPw);
+        String inputPwEnc = com.crmbank.erp.comm.util.SecurityUtil.encryptSha256(passwd).trim();
+        String rawPasswd = passwd != null ? passwd.trim() : "";
+        log.info("🔍 [LOGIN DEBUG] UserID: {}, Input raw: [{}], Input SHA-256: [{}], DB password: [{}]", userid, rawPasswd, inputPwEnc, dbPw);
 
-        if (!inputPwEnc.equalsIgnoreCase(dbPw)) {
-            log.warn("❌ [비밀번호 불일치] ID: {}, Input: {}, DB: {}", userid, inputPwEnc, dbPw);
+        boolean matches = inputPwEnc.equalsIgnoreCase(dbPw) 
+                       || rawPasswd.equalsIgnoreCase(dbPw);
+
+        if (!matches) {
+            log.warn("❌ [비밀번호 불일치] ID: {}, InputSHA: {}, InputRaw: {}, DB: {}", userid, inputPwEnc, rawPasswd, dbPw);
             throw new Exception("입력하신 비밀번호가 틀립니다.");
         }
 

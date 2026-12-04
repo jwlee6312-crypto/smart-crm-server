@@ -67,18 +67,24 @@ public class EmailService {
         EmailSendHistoryDto historyDto = new EmailSendHistoryDto();
         
         String inviteUrl = "";
+        String inviteUrlLan = "";
         try {
             // 💡 [중요] URL 파라미터 인코딩 (한글 이름 및 특수문자 깨짐 방지)
             String encodedEmail = URLEncoder.encode(toEmail, StandardCharsets.UTF_8);
             String encodedName = URLEncoder.encode(custNm, StandardCharsets.UTF_8);
-            inviteUrl = String.format("%s/HGOA/HGOA100C?email=%s&name=%s", frontendUrl, encodedEmail, encodedName);
+            String path = String.format("/HGOA/HGOA100C?email=%s&name=%s", encodedEmail, encodedName);
+            
+            inviteUrl = "http://smart-erp.duckdns.org:18889" + path;
+            inviteUrlLan = "http://172.30.1.11:18889" + path;
         } catch (Exception e) {
-            inviteUrl = String.format("%s/HGOA/HGOA100C?email=%s&name=%s", frontendUrl, toEmail, custNm);
+            String path = String.format("/HGOA/HGOA100C?email=%s&name=%s", toEmail, custNm);
+            inviteUrl = "http://smart-erp.duckdns.org:18889" + path;
+            inviteUrlLan = "http://172.30.1.11:18889" + path;
         }
 
         String subject = String.format("[%s] 실시간 고객 상담실 초대장입니다.", BRAND_NAME);
 
-        log.info("📧 [EmailService] 초대장 발송 시도: {} -> {} (URL: {})", fromEmail, toEmail, inviteUrl);
+        log.info("📧 [EmailService] 초대장 발송 시도: {} -> {} (외부: {}, 내부: {})", fromEmail, toEmail, inviteUrl, inviteUrlLan);
 
         try {
             MimeMessage message = mailSender.createMimeMessage();
@@ -87,6 +93,7 @@ public class EmailService {
             Context context = new Context();
             context.setVariable("custNm", custNm);
             context.setVariable("inviteUrl", inviteUrl);
+            context.setVariable("inviteUrlLan", inviteUrlLan);
 
             String html = templateEngine.process("email/email-invite", context);
             

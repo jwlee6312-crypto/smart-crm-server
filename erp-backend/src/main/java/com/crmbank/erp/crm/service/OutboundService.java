@@ -247,13 +247,36 @@ public class OutboundService {
         String mediaType = (String) payload.get("media_type");
         String lineNum = (String) payload.get("line_num");
 
-        // 시간 파싱 (String -> LocalDateTime)
+        // 시간 파싱 (안전 예외 처리 적용)
         String startTimeStr = (String) payload.get("start_time");
         String endTimeStr = (String) payload.get("end_time");
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
         
-        LocalDateTime startDtime = (startTimeStr != null && !startTimeStr.isEmpty()) ? LocalDateTime.parse(startTimeStr, formatter) : LocalDateTime.now();
-        LocalDateTime endDtime = (endTimeStr != null && !endTimeStr.isEmpty()) ? LocalDateTime.parse(endTimeStr, formatter) : LocalDateTime.now();
+        LocalDateTime startDtime = null;
+        LocalDateTime endDtime = null;
+
+        try {
+            if (startTimeStr != null && !startTimeStr.trim().isEmpty()) {
+                String cleanSt = startTimeStr.replace("T", " ").split("\\.")[0].trim();
+                if (cleanSt.length() == 10) cleanSt += " 00:00:00";
+                startDtime = LocalDateTime.parse(cleanSt, formatter);
+            }
+        } catch (Exception e) {
+            log.warn("start_time parse notice: {}", startTimeStr);
+        }
+
+        try {
+            if (endTimeStr != null && !endTimeStr.trim().isEmpty()) {
+                String cleanEt = endTimeStr.replace("T", " ").split("\\.")[0].trim();
+                if (cleanEt.length() == 10) cleanEt += " 23:59:59";
+                endDtime = LocalDateTime.parse(cleanEt, formatter);
+            }
+        } catch (Exception e) {
+            log.warn("end_time parse notice: {}", endTimeStr);
+        }
+
+        if (startDtime == null) startDtime = LocalDateTime.now().minusMinutes(5);
+        if (endDtime == null) endDtime = LocalDateTime.now();
 
         // 1. 고객 정보 조회 (키워드 추출용)
         Map<String, Object> q = new HashMap<>();

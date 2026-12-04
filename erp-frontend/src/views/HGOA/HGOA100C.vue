@@ -103,6 +103,17 @@ const handleSend = async () => {
     chatHistory.value.push(optimisticMsg); messageInput.value = ''; nextTick(scrollToBottom);
     isSending.value = true;
     try {
+        // 🚀 [100% 웹소켓 실시간 전송] 버튼/엔터 클릭 시 즉시 실시간 소켓으로 상담원에게 패킷 송신
+        if (customerSocket && customerSocket.readyState === WebSocket.OPEN) {
+            customerSocket.send(JSON.stringify({
+                type: 'CHAT_MESSAGE',
+                email: customerEmail.value,
+                name: customerName.value,
+                content: content,
+                message_type: '0'
+            }));
+        }
+
         await api.post('/common/chat/inquiry', { email: customerEmail.value, name: customerName.value, content: content });
         await fetchMessages();
     } catch (e) {} finally { isSending.value = false; }
@@ -111,6 +122,7 @@ const handleSend = async () => {
 const scrollToBottom = () => { if (scrollRef.value) scrollRef.value.scrollTop = scrollRef.value.scrollHeight; }
 
 let customerSocket: WebSocket | null = null;
+let customerPingInterval: any = null;
 
 const notifyCustomerJoin = async () => {
     if (!customerEmail.value) return;
@@ -133,18 +145,65 @@ const initCustomerSocket = () => {
         customerSocket = new WebSocket(wsUrl);
 
         customerSocket.onopen = async () => {
-            console.log('✅ [고객 모바일] 웹소켓 연결 성공');
-            try {
-                await fetchMessages();
-            } catch (e) {}
+            console.log('✅ [고객 모바일] 웹소켓 실시간 상호 통신 연결 확정 완료!');
+            if (customerSocket && customerSocket.readyState === WebSocket.OPEN) {
+                customerSocket.send(JSON.stringify({
+                    type: 'CUSTOMER_JOIN',
+                    email: customerEmail.value,
+                    name: customerName.value,
+                    content: `👋 [고객 소켓연결 성공] 고객(${customerName.value})님이 실시간 웹소켓 통신 연결에 성공했습니다.`
+                }));
+            }
+
+            // 🚀 [25초 핑퐁 하트비트] 상담 자료 검색 및 무응답 타임아웃 완벽 방어
+            if (customerPingInterval) clearInterval(customerPingInterval);
+            customerPingInterval = setInterval(() => {
+                if (customerSocket && customerSocket.readyState === WebSocket.OPEN) {
+                    customerSocket.send(JSON.stringify({ type: 'PING' }));
+                }
+            }, 25000);
+
+            await notifyCustomerJoin();
+            await fetchMessages();
         };
 
-        customerSocket.onmessage = () => {
-            fetchMessages();
+        customerSocket.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                console.log('📡 [고객 모바일 WS 수신]:', data);
+
+                if (data.type === 'CHAT_MESSAGE') {
+                    const incomingEmail = (data.email || '').trim().toLowerCase();
+                    const currentEmail = (customerEmail.value || '').trim().toLowerCase();
+
+                    if (incomingEmail && incomingEmail === currentEmail && data.content) {
+                        if (data.message_type === '1' || data.message_type === 1) {
+                            if (!chatHistory.value.some(c => c.text === data.content)) {
+                                chatHistory.value.push({
+                                    text: data.content,
+                                    isMe: false,
+                                    isSystem: false,
+                                    time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false})
+                                });
+                                nextTick(scrollToBottom);
+                            }
+                        }
+                    }
+                }
+                fetchMessages();
+            } catch (e) {
+                fetchMessages();
+            }
         };
 
         customerSocket.onclose = () => {
-            console.log('⚠️ [고객 모바일] 웹소켓 연결 해제');
+            console.log('⚠️ [고객 모바일] 웹소켓 해제 -> 2초 후 즉시 자동 재연결');
+            if (customerPingInterval) clearInterval(customerPingInterval);
+            setTimeout(() => {
+                if (!customerSocket || customerSocket.readyState === WebSocket.CLOSED) {
+                    initCustomerSocket();
+                }
+            }, 2000);
         };
 
         customerSocket.onerror = (err) => {
@@ -159,6 +218,14 @@ const notifyCustomerLeave = () => {
     if (!customerEmail.value) return;
     try {
         if (customerSocket) {
+            if (customerSocket.readyState === WebSocket.OPEN) {
+                customerSocket.send(JSON.stringify({
+                    type: 'CUSTOMER_LEAVE',
+                    email: customerEmail.value,
+                    name: customerName.value,
+                    content: `🚪 [고객 퇴장] 고객(${customerName.value})님이 퇴장하셨습니다.`
+                }));
+            }
             customerSocket.close();
             customerSocket = null;
         }

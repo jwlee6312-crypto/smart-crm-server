@@ -113,7 +113,7 @@ public class ConsultSaveService {
             }
         }
 
-        // 💡 [교정] 파라미터 키 소문자 표준화
+        // 💡 [교정] 파라미터 키 소문자 표준화 및 리스트 상태 업데이트
         Map<String, Object> statusParam = new HashMap<>();
         statusParam.put("cmpycd", cmpycd);
         statusParam.put("call_seq", request.getCall_seq());
@@ -122,5 +122,26 @@ public class ConsultSaveService {
         statusParam.put("resv_dtime", request.getResv_dtime());
         statusParam.put("resv_memo", request.getResv_memo());
         outboundMapper.updateCallListStatus(statusParam);
+
+        // 🚀 [추가] total_interaction_log 테이블에도 인터랙션 이력 동시 기록
+        try {
+            Map<String, Object> logParam = new HashMap<>();
+            logParam.put("interaction_id", interactionId);
+            logParam.put("cmpycd", cmpycd);
+            logParam.put("media_type", mediaType);
+            logParam.put("keyword", request.getMemo());
+            logParam.put("direction", "O");
+            logParam.put("src_no", request.getLine_num());
+            logParam.put("dst_no", request.getCall_telno());
+            logParam.put("start_time", startDtime);
+            logParam.put("end_time", endDtime);
+            logParam.put("result_cd", request.getRslt_cd());
+            logParam.put("userid", request.getUserid());
+            logParam.put("rec_file", request.getRec_file());
+            outboundMapper.insertTotalInteractionLog(logParam);
+            log.info("✅ [total_interaction_log] 동시 기록 완료: {}", interactionId);
+        } catch (Exception e) {
+            log.warn("⚠️ [total_interaction_log 이력 기록 생략]: {}", e.getMessage());
+        }
     }
 }
