@@ -63,54 +63,54 @@ public class EmailService {
     /**
      * 💡 실시간 상담실 초대 메일 발송
      */
-    public void sendInviteEmail(String toEmail, String custNm, String fromEmail, String cmpycd, String userid, String custcd) throws Exception {
+    public void sendInviteEmail(String toemail, String custnm, String fromemail, String cmpycd, String userid, String custcd) throws Exception {
         EmailSendHistoryDto historyDto = new EmailSendHistoryDto();
-        
+
         String inviteUrl = "";
         String inviteUrlLan = "";
         try {
             // 💡 [중요] URL 파라미터 인코딩 (한글 이름 및 특수문자 깨짐 방지)
-            String encodedEmail = URLEncoder.encode(toEmail, StandardCharsets.UTF_8);
-            String encodedName = URLEncoder.encode(custNm, StandardCharsets.UTF_8);
+            String encodedEmail = URLEncoder.encode(toemail, StandardCharsets.UTF_8);
+            String encodedName = URLEncoder.encode(custnm, StandardCharsets.UTF_8);
             String path = String.format("/HGOA/HGOA100C?email=%s&name=%s", encodedEmail, encodedName);
-            
+
             inviteUrl = "http://smart-erp.duckdns.org:18889" + path;
             inviteUrlLan = "http://172.30.1.11:18889" + path;
         } catch (Exception e) {
-            String path = String.format("/HGOA/HGOA100C?email=%s&name=%s", toEmail, custNm);
+            String path = String.format("/HGOA/HGOA100C?email=%s&name=%s", toemail, custnm);
             inviteUrl = "http://smart-erp.duckdns.org:18889" + path;
             inviteUrlLan = "http://172.30.1.11:18889" + path;
         }
 
         String subject = String.format("[%s] 실시간 고객 상담실 초대장입니다.", BRAND_NAME);
 
-        log.info("📧 [EmailService] 초대장 발송 시도: {} -> {} (외부: {}, 내부: {})", fromEmail, toEmail, inviteUrl, inviteUrlLan);
+        log.info("📧 [EmailService] 초대장 발송 시도: {} -> {} (외부: {}, 내부: {})", fromemail, toemail, inviteUrl, inviteUrlLan);
 
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             Context context = new Context();
-            context.setVariable("custNm", custNm);
+            context.setVariable("custNm", custnm);
             context.setVariable("inviteUrl", inviteUrl);
             context.setVariable("inviteUrlLan", inviteUrlLan);
 
             String html = templateEngine.process("email/email-invite", context);
-            
+
             helper.setFrom(FIXED_FROM_EMAIL, BRAND_NAME);
-            helper.setTo(toEmail);
+            helper.setTo(toemail);
             helper.setSubject(subject);
             helper.setText(html, true);
 
             mailSender.send(message);
             historyDto.setSendyn("Y");
-            log.info("✅ [EmailService] 메일 실제 전송 성공: {}", toEmail);
+            log.info("✅ [EmailService] 메일 실제 전송 성공: {}", toemail);
         } catch (Exception e) {
             log.error("❌ [EmailService] 메일 발송 실패: {}", e.getMessage(), e);
             historyDto.setSendyn("N");
             throw e; // 🚀 [필수] 메일 실제 전송 실패 시 예외를 던져 백엔드가 200 성공을 칭하지 못하게 차단
         } finally {
-            saveHistory(historyDto, cmpycd, "700", "INV-" + System.currentTimeMillis(), userid, custcd, toEmail, subject, inviteUrl);
+            saveHistory(historyDto, cmpycd, "700", "INV-" + System.currentTimeMillis(), userid, custcd, toemail, subject, inviteUrl);
         }
     }
 
@@ -173,8 +173,8 @@ public class EmailService {
     public EmailSendSummary sendSummary(List<EmailDto> payload, String cmpycd, String sessionId, String fromEmail, String userid) {
         Map<String, String> cookies = prepareCookies(sessionId);
         List<CompletableFuture<EmailResultDto>> futures = payload.stream()
-            .map(dto -> asyncEmailSender.sendMailAsync(dto, cookies, cmpycd, FIXED_FROM_EMAIL, userid))
-            .toList();
+                .map(dto -> asyncEmailSender.sendMailAsync(dto, cookies, cmpycd, FIXED_FROM_EMAIL, userid))
+                .toList();
         CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
         List<EmailResultDto> results = futures.stream().map(CompletableFuture::join).toList();
         return analyzeResults(results);

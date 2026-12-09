@@ -43,16 +43,21 @@ public class MailController {
 
     @PostMapping("/send-invite")
     public ResponseEntity<ApiResponse<String>> sendInvite(@RequestBody InviteRequest request, HttpSession session) throws Exception {
-        String fromEmail = getDecryptedEmail(session.getAttribute("email"));
+        String fromemail = getDecryptedEmail(session.getAttribute("email"));
         String cmpycd = (String) session.getAttribute("cmpycd");
         String userid = (String) session.getAttribute("userid");
 
-        log.info("📧 [MailController] send-invite request: from={} -> toemail={}", fromEmail, request.getToemail());
+        log.info("📧 [MailController] send-invite request: {} -> {}", fromemail, request.getToemail());
 
-        if (request.getToemail() == null || request.getToemail().trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(ApiResponse.badRequest("수신자 이메일 주소가 비어있거나 전달되지 않았습니다."));
+        // fromEmail 또는 toemail이 null이거나 공백인 경우 예외 반환
+        if (fromemail == null || fromemail.trim().isEmpty() ||
+            request.getToemail() == null || request.getToemail().trim().isEmpty()) {
+
+            return ResponseEntity.internalServerError().body(ApiResponse.serverError("⚠️ 발신자 또는 수신자 이메일 주소가 없습니다"));
         }
 
+        // 💡 [Requirement] Clear previous chat history before sending a new invitation
+        // This ensures the customer starts with a fresh conversation ID and empty chat window.
         try {
             chatwootService.clearHistory(request.getToemail());
         } catch (Exception e) {
@@ -62,7 +67,7 @@ public class MailController {
         emailService.sendInviteEmail(
             request.getToemail(),
             request.getCustnm(),
-            fromEmail,
+            fromemail,
             cmpycd,
             userid,
             request.getCustcd()
@@ -120,7 +125,6 @@ public class MailController {
         return ResponseEntity.ok(ApiResponse.success(historyList, "이메일 전송 기록 조회 완료"));
     }
 
-    // 🚀 [소문자 변수명 원칙] 카멜케이스 제거 및 순수 소문자 DTO
     @Data
     public static class InviteRequest {
         private String toemail;

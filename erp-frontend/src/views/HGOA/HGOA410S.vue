@@ -173,50 +173,50 @@ const initMasterTable = () => {
     placeholder: '조회된 상담 실적 통계가 없습니다.',
     columns: [
       { formatter: 'rownum', title: 'No', width: 60, hozAlign: 'center' },
-      { title: '캠페인명', field: 'campNm', minWidth: 160, hozAlign: 'left' },
-      { title: '상담원명', field: 'userNm', width: 150, hozAlign: 'center' },
+      { title: '캠페인명', field: 'campnm', minWidth: 160, hozAlign: 'left' },
+      { title: '상담원명', field: 'usernm', width: 150, hozAlign: 'center' },
       {
-        title: '총통화', field: 'totCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, ''); }
+        title: '총통화', field: 'totcnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, ''); }
       },
       {
-        title: '부재', field: 'absentCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '부재'); }
+        title: '부재', field: 'absentcnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '부재'); }
       },
       {
-        title: '3자통화', field: 'threeWayCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '3자통화'); }
+        title: '3자통화', field: 'threewaycnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '3자통화'); }
       },
       {
-        title: '설문중단', field: 'surveyStopCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '설문중단'); }
+        title: '설문중단', field: 'surveystopcnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '설문중단'); }
       },
       {
-        title: '거절', field: 'rejectCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '거절'); }
+        title: '거절', field: 'rejectcnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '거절'); }
       },
       {
-        title: '결번', field: 'wrongNumCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '결번'); }
+        title: '결번', field: 'wrongnumcnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '결번'); }
       },
       {
-        title: '기타', field: 'etcCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '기타'); }
+        title: '기타', field: 'etccnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '기타'); }
       },
       {
-        title: '예약', field: 'reserveCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '예약'); }
+        title: '예약', field: 'reservecnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '예약'); }
       },
       {
-        title: '통화완료', field: 'successCnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
-        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid, d.campNo, '통화완료'); }
+        title: '통화완료', field: 'successcnt', width: 100, hozAlign: 'right', formatter: 'money', formatterParams: { precision: 0 },
+        cellClick: (e, cell) => { const d = cell.getRow().getData(); fetchCallList(d.userid || d.USERID, d.campno || d.CAMPNO, '통화완료'); }
       }
     ]
   })
 
   masterTabulator.on('rowClick', (e, row) => {
     const data = row.getData()
-    fetchCallList(data.userid || filter.userid, data.campNo || filter.campNo, '')
+    fetchCallList(data.userid || filter.userid, data.campno || filter.campNo, '')
   })
 }
 
@@ -229,13 +229,13 @@ const initCallListTable = () => {
     placeholder: '상단 실적 집계를 클릭하면 개별 상담 건이 조회됩니다.',
     columns: [
       { formatter: 'rownum', title: 'No', width: 60, hozAlign: 'center' },
-      { title: '고객명', field: 'custNm', minWidth: 100, hozAlign: 'center' },
-      { title: '연락처', field: 'telNo', width: 150, hozAlign: 'center' },
-      { title: '상담결과', field: 'rsltCdNm', width: 120, hozAlign: 'center' },
-      { title: '상담일시', field: 'callDtime', width: 170, hozAlign: 'center' },
-      { title: '녹취듣기', field: 'recYn', width: 120, hozAlign: 'center', formatter: (cell) => {
+      { title: '고객명', field: 'custnm', minWidth: 100, hozAlign: 'center' },
+      { title: '연락처', field: 'telno', width: 150, hozAlign: 'center' },
+      { title: '상담결과', field: 'rsltcdnm', width: 120, hozAlign: 'center' },
+      { title: '상담일시', field: 'calldtime', width: 170, hozAlign: 'center' },
+      { title: '녹취듣기', field: 'recyn', width: 120, hozAlign: 'center', formatter: (cell) => {
           const val = cell.getValue()
-          return val === '유' ? '<button class="btn btn-xs btn-danger py-0 px-2" style="font-size:11px;">청취</button>' : '<span class="text-muted">-</span>'
+          return (val === '유' || val === 'Y') ? '<button class="btn btn-xs btn-danger py-0 px-2" style="font-size:11px;">청취</button>' : '<span class="text-muted">-</span>'
         }
       }
     ]
@@ -243,8 +243,8 @@ const initCallListTable = () => {
 
   callListTabulator.on('rowClick', (e, row) => {
     const data = row.getData()
-    currentRecUrl.value = data.recUrl || ''
-    fetchDetailQa(data.callSeq || data.id)
+    currentRecUrl.value = data.recurl || data.rec_file || ''
+    fetchDetailQa(data.callseq || data.id)
   })
 }
 
@@ -256,18 +256,44 @@ const initDetailTable = () => {
     placeholder: '개별 상담 건을 선택하면 설문 문답 내역이 조회됩니다.',
     columns: [
       { formatter: 'rownum', title: 'No', width: 60, hozAlign: 'center' },
-      { title: '설문 질문 항목', field: 'questionText', minWidth: 180, hozAlign: 'left' },
-      { title: '고객 답변 내용', field: 'answerText', minWidth: 140, hozAlign: 'left' },
-      { title: '응답일시', field: 'addTime', width: 150, hozAlign: 'center' }
+      { title: '설문 질문 항목', field: 'questiontext', minWidth: 180, hozAlign: 'left' },
+      { title: '고객 답변 내용', field: 'answertext', minWidth: 140, hozAlign: 'left' },
+      { title: '응답일시', field: 'addtime', width: 150, hozAlign: 'center' }
     ]
   })
 }
 
 const fetchStatsMaster = async () => {
   try {
-    const res = await api.get('/crm/outbound/stats/counselor', { params: filter })
-    const data = res.data || []
-    if (masterTabulator) masterTabulator.setData(data)
+    // 🚀 [해결] userid 필터에 회사코드('COIT')가 잘못 파라미터로 전달되어 0건 조회되는 현상 방지
+    const cleanParams = {
+      frdt: filter.frdt,
+      todt: filter.todt,
+      campno: filter.campNo,
+      userid: (filter.userid && filter.userid !== 'COIT' && filter.userid !== 'smart') ? filter.userid : ''
+    }
+    const res = await api.get('/crm/outbound/stats/counselor', { params: cleanParams })
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || [])
+
+    // 🚀 [순수 소문자 정규화] 백엔드 응답 필드를 소문자로 1:1 매핑
+    const normalized = list.map((item: any) => ({
+      ...item,
+      campno: item.campno || item.CAMPNO || item.camp_no || '',
+      campnm: item.campnm || item.CAMPNM || item.camp_nm || '전체캠페인',
+      userid: item.userid || item.USERID || 'admin',
+      usernm: item.usernm || item.USERNM || '상담원',
+      totcnt: item.totcnt ?? item.TOTCNT ?? 0,
+      absentcnt: item.absentcnt ?? item.ABSENTCNT ?? 0,
+      threewaycnt: item.threewaycnt ?? item.THREEWAYCNT ?? 0,
+      surveystopcnt: item.surveystopcnt ?? item.SURVEYSTOPCNT ?? 0,
+      rejectcnt: item.rejectcnt ?? item.REJECTCNT ?? 0,
+      wrongnumcnt: item.wrongnumcnt ?? item.WRONGNUMCNT ?? 0,
+      etccnt: item.etccnt ?? item.ETCCNT ?? 0,
+      reservecnt: item.reservecnt ?? item.RESERVECNT ?? 0,
+      successcnt: item.successcnt ?? item.SUCCESSCNT ?? 0
+    }))
+
+    if (masterTabulator) masterTabulator.setData(normalized)
     if (callListTabulator) callListTabulator.clearData()
     if (detailTabulator) detailTabulator.clearData()
     currentRecUrl.value = ''
@@ -279,17 +305,31 @@ const fetchStatsMaster = async () => {
 
 const fetchCallList = async (userid: string, campNo: string, statusFilter: string = '') => {
   try {
+    const cleanUserid = (userid && userid !== 'COIT' && userid !== 'smart') ? userid : (filter.userid !== 'COIT' ? filter.userid : '');
     const res = await api.get('/crm/outbound/stats/calls', {
       params: {
-        userid: userid || filter.userid,
+        userid: cleanUserid,
         campno: campNo || filter.campNo,
         status: statusFilter,
         frdt: filter.frdt,
         todt: filter.todt
       }
     })
-    const data = res.data || []
-    if (callListTabulator) callListTabulator.setData(data)
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || [])
+
+    const normalized = list.map((item: any) => ({
+      ...item,
+      id: item.id || item.callseq || item.call_seq,
+      callseq: item.callseq || item.call_seq || item.id,
+      custnm: item.custnm || item.cust_nm || '고객',
+      telno: item.telno || item.tel_no || '',
+      rsltcdnm: item.rsltcdnm || item.rslt_nm || '완료',
+      calldtime: item.calldtime || item.call_dtime || item.addtime || '',
+      recyn: item.recyn || (item.recurl || item.rec_file ? '유' : '무'),
+      recurl: item.recurl || item.rec_file || ''
+    }))
+
+    if (callListTabulator) callListTabulator.setData(normalized)
     if (detailTabulator) detailTabulator.clearData()
     currentRecUrl.value = ''
   } catch (err: any) {
@@ -300,8 +340,16 @@ const fetchCallList = async (userid: string, campNo: string, statusFilter: strin
 const fetchDetailQa = async (callSeq: any) => {
   try {
     const res = await api.get('/crm/outbound/stats/qa', { params: { callseq: callSeq } })
-    const data = res.data || []
-    if (detailTabulator) detailTabulator.setData(data)
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || [])
+
+    const normalized = list.map((item: any) => ({
+      ...item,
+      questiontext: item.questiontext || item.question_text || item.question || '',
+      answertext: item.answertext || item.answer_text || item.ans_cont || '',
+      addtime: item.addtime || item.add_time || ''
+    }))
+
+    if (detailTabulator) detailTabulator.setData(normalized)
   } catch (err: any) {
     vAlertError(err.response?.data?.message || '설문 문답 내역 조회 중 오류가 발생했습니다.')
   }

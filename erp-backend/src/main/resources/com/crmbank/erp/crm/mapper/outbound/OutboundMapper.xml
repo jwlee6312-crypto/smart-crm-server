@@ -195,7 +195,7 @@
     </delete>
 
     <update id="updateCallListStatus" parameterType="map">
-        UPDATE campaign_call_list SET rslt_cd = #{rslt_cd}, status = #{status}, updtime = NOW()
+        UPDATE campaign_call_list SET rslt_cd = #{rslt_cd}, status = #{status}, userid = #{userid}, updtime = NOW()
          WHERE cmpycd = #{cmpycd} AND call_seq = #{call_seq}
     </update>
 
@@ -287,22 +287,22 @@
     <select id="selectMonitoringMasterList" parameterType="map" resultType="map">
         SELECT rs.rslt_no AS id,
                rs.rslt_no AS rslt_no,
-               rs.call_seq AS callSeq,
+               rs.call_seq AS callseq,
                rs.cmpycd AS cmpycd,
-               rs.camp_no AS campNo,
-               c.camp_nm AS campNm,
-               rs.userid AS userId,
-               u.usernm AS userNm,
-               cl.cust_nm AS custNm,
-               cl.tel_no AS telNo,
-               rs.rslt_cd AS rsltCd,
-               bc.codenm AS rsltCdNm,
+               rs.camp_no AS campno,
+               c.camp_nm AS campnm,
+               rs.userid AS userid,
+               u.usernm AS usernm,
+               cl.cust_nm AS custnm,
+               cl.tel_no AS telno,
+               rs.rslt_cd AS rsltcd,
+               bc.codenm AS rsltcdnm,
                IFNULL(rs.grade, 'A') AS grade,
                IFNULL(rs.evaluator, #{userid}) AS evaluator,
-               DATE_FORMAT(rs.start_dtime, '%Y-%m-%d %H:%i:%s') AS callDtime,
-               rs.rec_file AS recUrl,
-               rs.remark AS managerComment,
-               CONCAT('[상담 메모]\n', IFNULL(rs.remark, ''), '\n[채팅로그]\n', IFNULL(rs.chat_log, '')) AS callMemo
+               DATE_FORMAT(rs.start_dtime, '%Y-%m-%d %H:%i:%s') AS calldtime,
+               rs.rec_file AS recurl,
+               rs.remark AS managercomment,
+               CONCAT('[상담 메모]\n', IFNULL(rs.remark, ''), '\n[채팅로그]\n', IFNULL(rs.chat_log, '')) AS callmemo
           FROM campaign_rslt_mst rs
           LEFT JOIN campaign_mst c ON rs.cmpycd = c.cmpycd AND rs.camp_no = c.camp_no
           LEFT JOIN campaign_call_list cl ON rs.cmpycd = cl.cmpycd AND rs.call_seq = cl.call_seq
@@ -325,16 +325,16 @@
     </select>
 
     <select id="selectMonitoringQaList" parameterType="map" resultType="map">
-        SELECT sm.surv_no AS id,
-               sm.question AS questionText,
-               IFNULL(sd.ans_cont, '응답없음') AS answerText,
-               IFNULL(sd.ans_cont, '') AS correctedAnswer
-          FROM campaign_call_list cl
-          LEFT JOIN surv_mst sm ON cl.cmpycd = sm.cmpycd
-          LEFT JOIN surv_dtl sd ON sm.cmpycd = sd.cmpycd AND sm.surv_no = sd.surv_no
-         WHERE cl.cmpycd = #{cmpycd}
-           AND cl.call_seq = #{callseq}
-         LIMIT 10
+        select cl.camp_no, cl.surv_gb,
+               sd.surv_no AS id, sm.question  AS questiontext,
+               rs.rslt_no, sd.point, sd.remark  AS answertext,
+               sd.remark  AS correctedanswer
+        from   campaign_call_list cl
+        LEFT JOIN campaign_rslt_mst rs ON cl.cmpycd = rs.cmpycd AND cl.call_seq = rs.call_seq
+        LEFT JOIN campaign_rslt_dtl sd ON  cl.cmpycd = sd.cmpycd AND rs.rslt_no = sd.rslt_no
+        LEFT JOIN surv_mst sm ON sd.cmpycd = sm.cmpycd AND sd.surv_no = sm.surv_no
+        WHERE cl.cmpycd = #{cmpycd}
+        AND cl.call_seq = #{callseq}
     </select>
 
     <update id="updateMonitoringRslt" parameterType="map">
@@ -358,67 +358,71 @@
     </select>
 
     <select id="selectCounselorStats" parameterType="map" resultType="map">
-        SELECT cl.userid AS userid,
-               u.usernm AS userNm,
-               cl.camp_no AS campNo,
-               c.camp_nm AS campNm,
-               COUNT(cl.call_seq) AS totCnt,
-               SUM(CASE WHEN cl.rslt_cd = '041' THEN 1 ELSE 0 END) AS absentCnt,
-               SUM(CASE WHEN cl.rslt_cd = '042' THEN 1 ELSE 0 END) AS threeWayCnt,
-               SUM(CASE WHEN cl.rslt_cd = '043' THEN 1 ELSE 0 END) AS surveyStopCnt,
-               SUM(CASE WHEN cl.rslt_cd = '061' THEN 1 ELSE 0 END) AS rejectCnt,
-               SUM(CASE WHEN cl.rslt_cd = '062' THEN 1 ELSE 0 END) AS wrongNumCnt,
-               SUM(CASE WHEN cl.rslt_cd = '063' THEN 1 ELSE 0 END) AS etcCnt,
-               SUM(CASE WHEN cl.rslt_cd = '081' THEN 1 ELSE 0 END) AS reserveCnt,
-               SUM(CASE WHEN cl.rslt_cd = '099' THEN 1 ELSE 0 END) AS successCnt
-          FROM campaign_call_list cl
-          LEFT JOIN campaign_mst c ON cl.cmpycd = c.cmpycd AND cl.camp_no = c.camp_no
-          LEFT JOIN haba920t_tbl u ON cl.cmpycd = u.cmpycd AND cl.userid = u.userid
-         WHERE cl.cmpycd = #{cmpycd}
+        SELECT rs.userid AS userid,
+               u.usernm AS usernm,
+               rs.camp_no AS campno,
+               c.camp_nm AS campnm,
+               COUNT(rs.rslt_no) AS totcnt,
+               SUM(CASE WHEN rs.rslt_cd = '041' THEN 1 ELSE 0 END) AS absentcnt,
+               SUM(CASE WHEN rs.rslt_cd = '042' THEN 1 ELSE 0 END) AS threewaycnt,
+               SUM(CASE WHEN rs.rslt_cd = '043' THEN 1 ELSE 0 END) AS surveystopcnt,
+               SUM(CASE WHEN rs.rslt_cd = '061' THEN 1 ELSE 0 END) AS rejectcnt,
+               SUM(CASE WHEN rs.rslt_cd = '062' THEN 1 ELSE 0 END) AS wrongnumcnt,
+               SUM(CASE WHEN rs.rslt_cd = '063' THEN 1 ELSE 0 END) AS etccnt,
+               SUM(CASE WHEN rs.rslt_cd = '081' THEN 1 ELSE 0 END) AS reservecnt,
+               SUM(CASE WHEN rs.rslt_cd = '099' THEN 1 ELSE 0 END) AS successcnt
+          FROM campaign_rslt_mst rs
+          LEFT JOIN campaign_mst c ON rs.cmpycd = c.cmpycd AND rs.camp_no = c.camp_no
+          LEFT JOIN haba920t_tbl u ON rs.cmpycd = u.cmpycd AND rs.userid = u.userid
+         WHERE rs.cmpycd = #{cmpycd}
            <if test="campno != null and campno != ''">
-           AND cl.camp_no = #{campno}
+           AND rs.camp_no = #{campno}
            </if>
-           <if test="userid != null and userid != ''">
-           AND cl.userid = #{userid}
+           <if test="userid != null and userid != '' and userid != cmpycd">
+           AND rs.userid = #{userid}
            </if>
            <if test="frdt != null and frdt != '' and todt != null and todt != ''">
-           AND DATE(cl.addtime) BETWEEN #{frdt} AND #{todt}
+           AND DATE(rs.start_dtime) BETWEEN #{frdt} AND #{todt}
            </if>
-         GROUP BY cl.camp_no, c.camp_nm, cl.userid, u.usernm
+         GROUP BY rs.camp_no, c.camp_nm, rs.userid, u.usernm
          ORDER BY c.camp_nm ASC, u.usernm ASC
     </select>
 
     <select id="selectCounselorCallList" parameterType="map" resultType="map">
-        SELECT cl.call_seq AS callSeq,
+        SELECT cl.call_seq AS callseq,
                cl.call_seq AS id,
-               cl.cust_nm AS custNm,
-               cl.tel_no AS telNo,
-               cl.rslt_cd AS rsltCd,
-               IFNULL(bc.codenm, cl.rslt_cd) AS rsltCdNm,
-               DATE_FORMAT(rs.start_dtime, '%Y-%m-%d %H:%i:%s') AS callDtime,
-               IF(rs.rec_file IS NOT NULL AND rs.rec_file != '', '유', '무') AS recYn,
-               rs.rec_file AS recUrl
-          FROM campaign_call_list cl
-          LEFT JOIN campaign_rslt_mst rs ON cl.cmpycd = rs.cmpycd AND cl.call_seq = rs.call_seq
-          LEFT JOIN haba900t_tbl bc ON bc.cdtype = '920' AND cl.rslt_cd = bc.codecd
-         WHERE cl.cmpycd = #{cmpycd}
+               cl.cust_nm AS custnm,
+               cl.tel_no AS telno,
+               rs.rslt_cd AS rsltcd,
+               IFNULL(bc.codenm, rs.rslt_cd) AS rsltcdnm,
+               DATE_FORMAT(rs.start_dtime, '%Y-%m-%d %H:%i:%s') AS calldtime,
+               IF(rs.rec_file IS NOT NULL AND rs.rec_file != '', '유', '무') AS recyn,
+               rs.rec_file AS recurl,
+               rs.rslt_no AS rsltno
+          FROM campaign_rslt_mst rs
+          JOIN campaign_call_list cl ON rs.cmpycd = cl.cmpycd AND rs.call_seq = cl.call_seq
+          LEFT JOIN haba900t_tbl bc ON bc.cdtype = '920' AND rs.rslt_cd = bc.codecd
+         WHERE rs.cmpycd = #{cmpycd}
            <if test="campno != null and campno != ''">
-           AND cl.camp_no = #{campno}
+           AND rs.camp_no = #{campno}
            </if>
-           <if test="userid != null and userid != ''">
-           AND cl.userid = #{userid}
+           <if test="userid != null and userid != '' and userid != cmpycd">
+           AND rs.userid = #{userid}
            </if>
-           <if test="status != null and status != ''">
-           AND (cl.rslt_cd = #{status} OR bc.codenm LIKE CONCAT('%', #{status}, '%'))
+           <if test="status != null and status != '' and status != '전체'">
+           AND (rs.rslt_cd = #{status} OR bc.codenm LIKE CONCAT('%', #{status}, '%'))
            </if>
-         ORDER BY cl.call_seq DESC
+           <if test="frdt != null and frdt != '' and todt != null and todt != ''">
+           AND DATE(rs.start_dtime) BETWEEN #{frdt} AND #{todt}
+           </if>
+         ORDER BY rs.rslt_no DESC
     </select>
 
     <select id="selectCounselorQaDetail" parameterType="map" resultType="map">
         SELECT sm.surv_no AS id,
-               sm.question AS questionText,
-               IFNULL(sd.ans_cont, rd.remark) AS answerText,
-               DATE_FORMAT(rd.addtime, '%Y-%m-%d %H:%i:%s') AS addTime
+               sm.question AS questiontext,
+               IFNULL(sd.ans_cont, rd.remark) AS answertext,
+               DATE_FORMAT(rd.addtime, '%Y-%m-%d %H:%i:%s') AS addtime
           FROM campaign_rslt_dtl rd
           JOIN surv_mst sm ON rd.cmpycd = sm.cmpycd AND rd.surv_no = sm.surv_no
           LEFT JOIN surv_dtl sd ON rd.cmpycd = sd.cmpycd AND rd.surv_no = sd.surv_no AND rd.ans_no = sd.ans_no

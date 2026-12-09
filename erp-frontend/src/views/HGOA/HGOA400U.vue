@@ -224,26 +224,26 @@ const initMasterTable = () => {
     placeholder: '조회된 상담 이력이 없습니다.',
     columns: [
       { formatter: 'rowSelection', titleFormatter: 'rowSelection', width: 45, hozAlign: 'center', headerSort: false, frozen: true },
-      { title: '캠페인명', field: 'campNm', width: 180, hozAlign: 'left' },
-      { title: '상담원', field: 'userNm', width: 100, hozAlign: 'center' },
-      { title: '고객명', field: 'custNm', width: 100, hozAlign: 'center' },
-      { title: '연락처', field: 'telNo', width: 120, hozAlign: 'center' },
-      { title: '상담일시', field: 'callDtime', width: 140, hozAlign: 'center' },
-      { title: '상담결과 (수정)', field: 'rsltCdNm', width: 120, hozAlign: 'center', editor: 'input' },
+      { title: '캠페인명', field: 'campnm', width: 180, hozAlign: 'left' },
+      { title: '상담원', field: 'usernm', width: 100, hozAlign: 'center' },
+      { title: '고객명', field: 'custnm', width: 100, hozAlign: 'center' },
+      { title: '연락처', field: 'telno', width: 120, hozAlign: 'center' },
+      { title: '상담일시', field: 'calldtime', width: 140, hozAlign: 'center' },
+      { title: '상담결과 (수정)', field: 'rsltcdnm', width: 120, hozAlign: 'center', editor: 'input' },
       { title: '평가등급', field: 'grade', width: 80, hozAlign: 'center' },
       { title: '평가자', field: 'evaluator', width: 90, hozAlign: 'center' },
-      { title: '녹취유무', field: 'recYn', width: 80, hozAlign: 'center' }
+      { title: '녹취유무', field: 'recyn', width: 80, hozAlign: 'center' }
     ]
   })
 
   masterTabulator.on('rowClick', (e, row) => {
     const data = row.getData()
-    currentRecUrl.value = data.recUrl || ''
+    currentRecUrl.value = data.recurl || ''
     formCorrection.evaluator = data.evaluator || authStore.userid || 'admin'
     formCorrection.grade = data.grade || 'A'
-    formCorrection.managerComment = data.managerComment || ''
-    formCorrection.callMemo = data.callMemo || ''
-    fetchQaData(data.callSeq || data.id)
+    formCorrection.managerComment = data.managercomment || data.remark || ''
+    formCorrection.callMemo = data.callmemo || data.remark || ''
+    fetchQaData(data.callseq || data.id)
   })
 }
 
@@ -256,9 +256,9 @@ const initQaTable = () => {
     placeholder: '선택된 상담의 Q&A 내역이 없습니다.',
     columns: [
       { formatter: 'rowSelection', titleFormatter: 'rowSelection', width: 45, hozAlign: 'center', headerSort: false, frozen: true },
-      { title: '질문 항목', field: 'questionText', minWidth: 180, hozAlign: 'left' },
-      { title: '고객 응답', field: 'answerText', width: 120, hozAlign: 'left' },
-      { title: '보정 답변 (수정)', field: 'correctedAnswer', width: 150, hozAlign: 'left', editor: 'input' }
+      { title: '질문 항목', field: 'questiontext', minWidth: 180, hozAlign: 'left' },
+      { title: '고객 응답', field: 'answertext', width: 120, hozAlign: 'left' },
+      { title: '보정 답변 (수정)', field: 'correctedanswer', width: 150, hozAlign: 'left', editor: 'input' }
     ]
   })
 }
@@ -266,9 +266,28 @@ const initQaTable = () => {
 const fetchMasterList = async () => {
   try {
     const res = await api.get('/crm/outbound/monitoring/master', { params: filter })
-    const data = res.data || []
-    masterCount.value = data.length
-    if (masterTabulator) masterTabulator.setData(data)
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || [])
+
+    // 🚀 [소문자 원칙 적용] 카멜케이스 완전 제거 및 순수 소문자 필드 매핑
+    const normalizedData = list.map((item: any) => ({
+      ...item,
+      id: item.id || item.rslt_no || item.RSLT_NO,
+      callseq: item.callseq || item.call_seq || item.id,
+      campnm: item.campnm || item.camp_nm || '일반캠페인',
+      usernm: item.usernm || item.user_nm || item.userid || '상담원',
+      custnm: item.custnm || item.cust_nm || '고객',
+      telno: item.telno || item.tel_no || item.call_telno || '',
+      calldtime: item.calldtime || item.call_dtime || item.addtime || '',
+      rsltcdnm: item.rsltcdnm || item.rslt_nm || '완료',
+      grade: item.grade || 'A',
+      evaluator: item.evaluator || 'admin',
+      recyn: (item.recurl || item.rec_file) ? 'Y' : 'N',
+      recurl: item.recurl || item.rec_file || '',
+      callmemo: item.callmemo || item.call_memo || item.remark || item.chat_log || ''
+    }))
+
+    masterCount.value = normalizedData.length
+    if (masterTabulator) masterTabulator.setData(normalizedData)
   } catch (err: any) {
     vAlertError(err.response?.data?.message || '상담 모니터링 데이터 조회 중 오류가 발생했습니다.')
   }

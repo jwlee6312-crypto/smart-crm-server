@@ -1,5 +1,6 @@
 package com.crmbank.erp.ars.controller;
 
+import com.crmbank.erp.ars.dto.ArsScenarioRequestDto;
 import com.crmbank.erp.ars.service.ArsAutomationService;
 import com.crmbank.erp.comm.dto.UserSession;
 import jakarta.servlet.http.HttpSession;
@@ -22,25 +23,35 @@ public class ArsAutomationController {
     public ResponseEntity<?> getScenarioList(HttpSession session) {
         UserSession user = (UserSession) session.getAttribute("user_session");
         String cmpycd = user != null ? user.getCmpycd() : "COIT";
+        log.info("📋 [ARS Controller] getScenarioList called for cmpycd: {}", cmpycd);
         return ResponseEntity.ok(arsAutomationService.getScenarioList(cmpycd));
     }
 
     @GetMapping("/scenario-detail")
-    public ResponseEntity<?> getScenarioDetail(@RequestParam String scenarioId) {
-        return ResponseEntity.ok(arsAutomationService.getScenarioDetail(scenarioId));
+    public ResponseEntity<?> getScenarioDetail(@RequestParam("scenario_id") String scenario_id) {
+        log.info("🔍 [ARS Controller] getScenarioDetail called for scenario_id: {}", scenario_id);
+        return ResponseEntity.ok(arsAutomationService.getScenarioDetail(scenario_id));
+    }
+
+    @GetMapping("/check-open")
+    public ResponseEntity<String> checkOpen() {
+        return ResponseEntity.ok(arsAutomationService.checkOpenStatus());
     }
 
     @PostMapping("/scenario-save")
-    public ResponseEntity<?> saveScenario(@RequestBody Map<String, Object> payload, HttpSession session) {
+    public ResponseEntity<?> saveScenario(@RequestBody ArsScenarioRequestDto payload, HttpSession session) {
         UserSession user = (UserSession) session.getAttribute("user_session");
         String cmpycd = user != null ? user.getCmpycd() : "COIT";
         String userid = user != null ? user.getUserid() : "system";
 
+        log.info("🚀 [ARS Controller] /scenario-save requested. cmpycd: {}, userid: {}, payload: {}", cmpycd, userid, payload);
+
         try {
             arsAutomationService.saveScenario(payload, cmpycd, userid);
+            log.info("✅ [ARS Controller] /scenario-save completed successfully.");
             return ResponseEntity.ok(Map.of("success", true, "message", "ARS 시나리오가 성공적으로 저장 및 적용되었습니다."));
         } catch (Exception e) {
-            log.error("❌ [ARS 저장 실패] {}", e.getMessage(), e);
+            log.error("❌ [ARS Controller] /scenario-save FAILED: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(Map.of("success", false, "message", e.getMessage()));
         }
     }

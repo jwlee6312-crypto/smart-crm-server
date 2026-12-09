@@ -3,6 +3,7 @@ package com.crmbank.erp.comm.handler;
 import com.crmbank.erp.comm.dto.UserSession;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
@@ -43,6 +44,7 @@ public class SessionCheckFilter implements Filter {
             throws IOException, ServletException {
         
         HttpServletRequest req = (HttpServletRequest) request;
+        HttpServletResponse res = (HttpServletResponse) response;
         String path = req.getRequestURI();
 
         // 1. 예외 경로 및 비-API 요청은 필터 검증 우회
@@ -58,7 +60,7 @@ public class SessionCheckFilter implements Filter {
             }
         }
 
-        // 2. 로그인 세션 및 필수 정보 검증 (Spring Security와 연동)
+        // 2. 로그인 세션 및 필수 정보(회사코드, ID) 검증
         HttpSession session = req.getSession(false);
         if (session != null) {
             UserSession user = (UserSession) session.getAttribute("user_session");
@@ -68,7 +70,7 @@ public class SessionCheckFilter implements Filter {
             }
         }
 
-        // 🚀 [401 차단 루프 원천 제거] 필터에서 강제 401을 내보내지 않고 스프링 컨트롤러로 전달
-        chain.doFilter(request, response);
+        // 3. 세션 유실 시 401 반환
+        res.setStatus(401);
     }
 }

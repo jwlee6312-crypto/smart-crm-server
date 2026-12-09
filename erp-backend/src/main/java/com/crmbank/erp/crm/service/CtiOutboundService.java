@@ -25,7 +25,7 @@ public class CtiOutboundService {
      * 💡 아웃바운드 발신 실행 (세션 기반 회사코드 반영)
      */
     public String makeCall(String exten, String dest, String context, String cmpycd) {
-        final String targetContext = (context == null || context.isEmpty()) ? "outbound-call" : context;
+        final String targetContext = (context == null || context.isEmpty() || "outbound-call".equalsIgnoreCase(context)) ? "from-internal" : context;
         final String finalCmpycd = (cmpycd == null || cmpycd.isEmpty()) ? "COIT" : cmpycd;
         
         // 1. 백엔드에서 표준 파일명 생성
@@ -35,7 +35,11 @@ public class CtiOutboundService {
         new Thread(() -> {
             try {
                 OriginateAction action = new OriginateAction();
-                action.setChannel("SIP/" + exten); 
+                // 🚀 [PJSIP 채널 지원] Asterisk PJSIP 프로토콜 적용 (PJSIP/101, PJSIP/103)
+                String channelStr = (exten != null && (exten.toUpperCase().startsWith("PJSIP/") || exten.toUpperCase().startsWith("SIP/")))
+                                  ? exten : "PJSIP/" + exten;
+
+                action.setChannel(channelStr); 
                 action.setContext(targetContext);    
                 action.setExten(dest);               
                 action.setPriority(1);
@@ -49,7 +53,7 @@ public class CtiOutboundService {
 
                 if (managerConnection.getState().toString().equals("CONNECTED")) {
                     managerConnection.sendAction(action);
-                    log.info("🚀 [OUTBOUND] 발신 요청: {} -> {} [Company: {}]", exten, dest, finalCmpycd);
+                    log.info("🚀 [OUTBOUND PJSIP] 발신 요청 성공: Channel=[{}], Dest=[{}], Context=[{}], Company=[{}]", channelStr, dest, targetContext, finalCmpycd);
                     
                     // 🚀 [기록] 세션에서 받은 진짜 회사코드로 기록
                     inboundService.insertTotalInteractionLog(TotalCallLogDto.builder()

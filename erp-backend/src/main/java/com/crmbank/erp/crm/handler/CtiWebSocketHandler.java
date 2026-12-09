@@ -55,7 +55,7 @@ public class CtiWebSocketHandler extends TextWebSocketHandler {
         log.info("📩 [CTI WS RECV] Session [{}], Payload: {}", session.getId(), payload);
 
         try {
-            // 🚀 고객 웹소켓에서 송신된 입장/대화 신호를 모든 활성 상담원 세션으로 실시간 전파
+            // 🚀 수신된 실시간 소켓 메세지(CUSTOMER_JOIN, CHAT_MESSAGE 등)를 연결된 상담원 세션으로 전파
             broadcast(payload);
         } catch (Exception e) {
             log.error("❌ [CTI WS BROADCAST FAIL] {}", e.getMessage());
@@ -70,6 +70,7 @@ public class CtiWebSocketHandler extends TextWebSocketHandler {
                     if (s.isOpen()) {
                         try {
                             s.sendMessage(textMessage);
+                            log.info("🚀 [CTI WS BROADCAST SUCCESS] -> Session [{}]", s.getId());
                         } catch (IOException e) {
                             log.error("❌ [CTI WS Broadcast Error] {}", e.getMessage());
                         }
