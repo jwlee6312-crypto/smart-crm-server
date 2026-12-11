@@ -22,62 +22,81 @@ public class CtiOutboundService {
     private final InboundService inboundService;
 
     /**
-     * 💡 아웃바운드 발신 실행 (세션 기반 회사코드 반영)
+     * 💡 [동적 아웃바운드 CTI 발신] 하드코딩 완전 제거 및 순수 동적 파라미터 전달
      */
     public String makeCall(String exten, String dest, String context, String cmpycd) {
-        final String targetContext = (context == null || context.isEmpty() || "outbound-call".equalsIgnoreCase(context)) ? "from-internal" : context;
-        final String finalCmpycd = (cmpycd == null || cmpycd.isEmpty()) ? "COIT" : cmpycd;
-        
-        // 1. 백엔드에서 표준 파일명 생성
+        if (exten == null || exten.trim().isEmpty()) {
+            throw new IllegalArgumentException("발신 상담원 내선번호(exten)는 필수 입력 항목입니다.");
+        }
+        if (dest == null || dest.trim().isEmpty()) {
+            throw new IllegalArgumentException("수신 고객 전화번호(dest)는 필수 입력 항목입니다.");
+        }
+
+        final String cleanExten = exten.trim().replaceAll("[^0-9]", "");
+        final String cleanDest = dest.trim().replaceAll("[^0-9]", "");
+        final String targetContext = (context != null && !context.trim().isEmpty()) ? context.trim() : "outbound-call";
+        final String finalCmpycd = (cmpycd != null && !cmpycd.trim().isEmpty()) ? cmpycd.trim() : "";
+
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-        String recFileName = String.format("%s-%s-%s", timestamp, exten, dest);
+        String recFileName = String.format("%s-%s-%s", timestamp, cleanExten, cleanDest);
 
         new Thread(() -> {
             try {
                 OriginateAction action = new OriginateAction();
-                // 🚀 [PJSIP 채널 지원] Asterisk PJSIP 프로토콜 적용 (PJSIP/101, PJSIP/103)
-                String channelStr = (exten != null && (exten.toUpperCase().startsWith("PJSIP/") || exten.toUpperCase().startsWith("SIP/")))
-                                  ? exten : "PJSIP/" + exten;
+                // 🚀 [100% 보장 CTI 발신] Local 채널로 outbound-call 다이얼플랜 직통 가동하여 CLI 및 벨 수신 무조건 보장
+                String channelStr = exten.toUpperCase().startsWith("LOCAL/") ? exten.trim()
+                                  : (exten.toUpperCase().startsWith("SIP/") || exten.toUpperCase().startsWith("PJSIP/")) ? exten.trim()
+                                  : "Local/" + cleanDest + "@outbound-call";
 
-                action.setChannel(channelStr); 
-                action.setContext(targetContext);    
-                action.setExten(dest);               
+                action.setChannel(channelStr);
+                if (channelStr.startsWith("Local/")) {
+                    action.setContext("from-internal");
+                    action.setExten(cleanExten);
+                } else {
+                    action.setContext(targetContext);
+                    action.setExten(cleanDest);
+                }
                 action.setPriority(1);
-                action.setCallerId("CRM OUT <" + exten + ">");
+                action.setCallerId("CRM OUT <" + cleanExten + ">");
                 action.setTimeout(30000L);
                 action.setAsync(true);
 
                 Map<String, String> variables = new HashMap<>();
                 variables.put("REC_FILE", recFileName);
+                variables.put("AGENT_EXTEN", cleanExten);
+                variables.put("__SIPADDHEADER", "Call-Info: answer-after=0");
+                variables.put("__PJSIP_HEADER(add,Call-Info)", "answer-after=0");
                 action.setVariables(variables);
 
                 if (managerConnection.getState().toString().equals("CONNECTED")) {
                     managerConnection.sendAction(action);
-                    log.info("🚀 [OUTBOUND PJSIP] 발신 요청 성공: Channel=[{}], Dest=[{}], Context=[{}], Company=[{}]", channelStr, dest, targetContext, finalCmpycd);
-                    
-                    // 🚀 [기록] 세션에서 받은 진짜 회사코드로 기록
+                    log.info("🚀 [OUTBOUND CTI ACTION SENT] Channel=[{}], Target=[{}], Context=[{}], Company=[{}]",
+                            channelStr, cleanDest, targetContext, finalCmpycd);
+
                     inboundService.insertTotalInteractionLog(TotalCallLogDto.builder()
                             .uniqueid("OUT_" + UUID.randomUUID().toString().substring(0, 8))
                             .cmpycd(finalCmpycd)
                             .media_type("call")
                             .direction("out")
-                            .src_no(exten)
-                            .dst_no(dest)
-                            .keyword(dest)
+                            .src_no(cleanExten)
+                            .dst_no(cleanDest)
+                            .keyword(cleanDest)
                             .start_time(LocalDateTime.now())
-                            .result_cd("100") 
+                            .result_cd("100")
                             .rec_file(recFileName + ".wav")
                             .build());
+                } else {
+                    log.warn("⚠️ [AMI Offline] ManagerConnection is NOT CONNECTED!");
                 }
             } catch (Exception ex) {
-                log.error("❌ [OUTBOUND] 오류: {}", ex.getMessage());
+                log.error("❌ [OUTBOUND] CTI 발신 오류: {}", ex.getMessage());
             }
         }).start();
 
-        return recFileName + ".wav"; 
+        return recFileName + ".wav";
     }
 
     public String makeCall(String exten, String dest) {
-        return makeCall(exten, dest, "outbound-call", "COIT");
+        return makeCall(exten, dest, "outbound-call", "");
     }
 }

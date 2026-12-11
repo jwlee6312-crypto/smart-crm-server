@@ -17,18 +17,27 @@ public class BriefingDashboardService {
     private final BriefingDashboardMapper briefingMapper;
     private final GeminiAiService geminiAiService;
 
-    public Map<String, Object> getBriefingData(String cmpycd) {
-        Map<String, Object> params = Map.of("cmpycd", cmpycd);
+    public Map<String, Object> getBriefingData(String cmpycd, String deptcd, String userid) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("cmpycd", cmpycd);
+        params.put("deptcd", deptcd != null ? deptcd : "00000");
+        params.put("userid", userid != null ? userid : "admin");
+
         Map<String, Object> result = new HashMap<>();
 
         result.put("stats", briefingMapper.selectBriefingStats(params));
         result.put("feed", briefingMapper.selectBriefingFeed(params));
         result.put("notices", briefingMapper.selectBriefingNotices(params));
         result.put("expiry", briefingMapper.selectExpiryAlarms(params));
+        result.put("schedules", briefingMapper.selectCalendarSchedules(params));
 
         result.put("aiBriefing", generateAiInsight(result));
 
         return result;
+    }
+
+    public Map<String, Object> getBriefingData(String cmpycd) {
+        return getBriefingData(cmpycd, "00000", "admin");
     }
 
     private String generateAiInsight(Map<String, Object> data) {

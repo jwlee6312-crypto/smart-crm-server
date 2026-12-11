@@ -10,4 +10,5 @@ public interface BriefingDashboardMapper {
     List<Map<String, Object>> selectBriefingFeed(Map<String, Object> params);
     List<Map<String, Object>> selectBriefingNotices(Map<String, Object> params);
     List<Map<String, Object>> selectExpiryAlarms(Map<String, Object> params);
+    List<Map<String, Object>> selectCalendarSchedules(Map<String, Object> params);
 }

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.crmbank.erp.haba.mapper.Hbaa200uMapper">
+
+    <select id="selectScheduleList" parameterType="map" resultType="map">
+        SELECT id,
+               cmpycd,
+               sch_date,
+               sch_time,
+               title,
+               content,
+               userid,
+               DATE_FORMAT(addtime, '%Y-%m-%d %H:%i:%s') as addtime
+          FROM tb_schedule
+         WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+           <if test="sch_date != null and sch_date != ''">
+           AND sch_date = #{sch_date}
+           </if>
+           <if test="frdt != null and frdt != '' and todt != null and todt != ''">
+           AND sch_date BETWEEN #{frdt} AND #{todt}
+           </if>
+           <if test="keyword != null and keyword != ''">
+           AND (title LIKE CONCAT('%', #{keyword}, '%') OR content LIKE CONCAT('%', #{keyword}, '%'))
+           </if>
+         ORDER BY sch_date DESC, sch_time ASC, id DESC
+    </select>
+
+    <select id="selectScheduleDetail" resultType="map">
+        SELECT id,
+               cmpycd,
+               sch_date,
+               sch_time,
+               title,
+               content,
+               userid,
+               DATE_FORMAT(addtime, '%Y-%m-%d %H:%i:%s') as addtime
+          FROM tb_schedule
+         WHERE id = #{id}
+    </select>
+
+    <insert id="insertSchedule" parameterType="com.crmbank.erp.haba.dto.ScheduleDto" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO tb_schedule (
+            cmpycd,
+            sch_date,
+            sch_time,
+            title,
+            content,
+            userid,
+            addtime,
+            updtime
+        ) VALUES (
+            #{cmpycd},
+            #{sch_date},
+            IFNULL(#{sch_time}, '09:00'),
+            #{title},
+            #{content},
+            #{userid},
+            NOW(),
+            NOW()
+        )
+    </insert>
+
+    <update id="updateSchedule" parameterType="com.crmbank.erp.haba.dto.ScheduleDto">
+        UPDATE tb_schedule
+           SET sch_date = #{sch_date},
+               sch_time = IFNULL(#{sch_time}, '09:00'),
+               title = #{title},
+               content = #{content},
+               updtime = NOW()
+         WHERE id = #{id}
+           AND UPPER(cmpycd) = UPPER(#{cmpycd})
+    </update>
+
+    <delete id="deleteSchedule">
+        DELETE FROM tb_schedule
+         WHERE id = #{id}
+           AND UPPER(cmpycd) = UPPER(#{cmpycd})
+    </delete>
+
+    <select id="selectMonthlySchedules" resultType="map">
+        SELECT id,
+               cmpycd,
+               sch_date,
+               sch_time,
+               title,
+               content,
+               userid,
+               CAST(RIGHT(sch_date, 2) AS UNSIGNED) as day_num
+          FROM tb_schedule
+         WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+           AND sch_date LIKE CONCAT(#{ym}, '%')
+         ORDER BY sch_date ASC, sch_time ASC
+    </select>
+
+</mapper>

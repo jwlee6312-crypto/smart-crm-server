@@ -2,15 +2,66 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.crmbank.erp.comm.mapper.BriefingDashboardMapper">
 
-    <!-- 📊 1. 전사 경영 브리핑용 지표 (안전한 0 처리) -->
+    <!-- 📊 1. 전사 경영 브리핑용 지표 (HSAA200T realamt 실자료 연동 및 천원 단위 환산) -->
     <select id="selectBriefingStats" parameterType="map" resultType="map">
         SELECT
-            0 as purchase_pending,
-            0 as sales_pending,
-            0 as prod_pending,
-            0 as crm_pending,
-            0 as sfa_pending,
-            75 as sales_goal_rate
+            /* 1. 전사목표대비 실적 (HSAA600T plan_amt 목표 및 HSAA200T realamt 실적 - 천원 환산) */
+            (SELECT CAST(IFNULL(SUM(plan_amt) / 1000.0, 0) AS DECIMAL(18,0))
+               FROM HSAA600T_TBL
+              WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+                AND LEFT(YYMM, 4) = DATE_FORMAT(NOW(), '%Y')
+            ) as company_plan,
+
+            (SELECT CAST(IFNULL(SUM(realamt) / 1000.0, 0) AS DECIMAL(18,0))
+               FROM HSAA200T_TBL
+              WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+                AND (STATE = '900' OR realamt > 0)
+                AND (LEFT(IFNULL(REALDT, addtime), 4) = DATE_FORMAT(NOW(), '%Y') OR REALDT IS NULL OR REALDT = '')
+            ) as company_actual,
+
+            /* 2. 부서 목표대비 실적 (부서별 HSAA600T plan_amt 및 HSAA200T realamt - 천원 환산) */
+            (SELECT CAST(IFNULL(SUM(plan_amt) / 1000.0, 0) AS DECIMAL(18,0))
+               FROM HSAA600T_TBL
+              WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+                AND LEFT(YYMM, 4) = DATE_FORMAT(NOW(), '%Y')
+                <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+                AND (
+                    deptcd = #{deptcd}
+                 OR deptcd IN (SELECT deptcd FROM haba120t_tbl WHERE UPPER(cmpycd) = UPPER(#{cmpycd}) AND udept = #{deptcd})
+                )
+                </if>
+            ) as dept_plan,
+
+            (SELECT CAST(IFNULL(SUM(realamt) / 1000.0, 0) AS DECIMAL(18,0))
+               FROM HSAA200T_TBL
+              WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+                AND (STATE = '900' OR realamt > 0)
+                AND (LEFT(IFNULL(REALDT, addtime), 4) = DATE_FORMAT(NOW(), '%Y') OR REALDT IS NULL OR REALDT = '')
+                <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+                AND (
+                    deptcd = #{deptcd}
+                 OR deptcd IN (SELECT deptcd FROM haba120t_tbl WHERE UPPER(cmpycd) = UPPER(#{cmpycd}) AND udept = #{deptcd})
+                 OR userid IN (SELECT userid FROM haba920t_tbl WHERE UPPER(cmpycd) = UPPER(#{cmpycd}) AND (deptcd = #{deptcd} OR deptcd IN (SELECT deptcd FROM haba120t_tbl WHERE UPPER(cmpycd) = UPPER(#{cmpycd}) AND udept = #{deptcd})))
+                )
+                </if>
+            ) as dept_actual,
+
+            /* 3. 당월 인바운드 상담 건수 (CALL_MST_TBL) */
+            (SELECT IFNULL(COUNT(*), 0)
+               FROM CALL_MST_TBL
+              WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+                AND (DATE_FORMAT(addtime, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')
+                     OR DATE_FORMAT(start_time, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')
+                     OR svcymd LIKE CONCAT(DATE_FORMAT(NOW(), '%Y%m'), '%'))
+            ) as inbound_cnt,
+
+            /* 4. 당월 아웃바운드 상담 건수 (campaign_rslt_mst) */
+            (SELECT IFNULL(COUNT(*), 0)
+               FROM campaign_rslt_mst
+              WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+                AND (DATE_FORMAT(start_dtime, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')
+                     OR DATE_FORMAT(addtime, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m'))
+            ) as outbound_cnt
     </select>
 
     <!-- 📡 2. 실시간 라이브 피드 (운영 테이블 DASHBOARD_LIVE_FEED 연동) -->
@@ -57,6 +108,22 @@
           AND expire_date >= DATE_FORMAT(NOW(), '%Y-%m-%d')
         ORDER BY expire_date ASC
         LIMIT 5
+    </select>
+
+    <!-- 📅 5. 전사 운영 캘린더 실자료 연동 (tb_schedule) -->
+    <select id="selectCalendarSchedules" parameterType="map" resultType="map">
+        SELECT
+            id,
+            sch_date as date,
+            sch_time as time,
+            title,
+            content,
+            userid,
+            CAST(RIGHT(sch_date, 2) AS UNSIGNED) as day_num
+        FROM tb_schedule
+        WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+          AND sch_date LIKE CONCAT(DATE_FORMAT(NOW(), '%Y-%m'), '%')
+        ORDER BY sch_date ASC, sch_time ASC
     </select>
 
 </mapper>

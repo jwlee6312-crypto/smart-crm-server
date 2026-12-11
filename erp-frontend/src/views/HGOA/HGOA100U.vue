@@ -71,6 +71,19 @@
 			<section class="col-md-6 col-lg-7 d-flex flex-column h-100 gap-2 overflow-hidden">
                 <!-- 선택된 고객 헤더 -->
 				<div class="card shadow-sm border-0 overflow-hidden customer-active-card" v-if="selected_customer">
+					<!-- 🚀 [실시간 통화 & 스테레오 녹취 상태 인디케이터 배너] -->
+					<div v-if="is_calling || ctiStore.isTalking || current_rec_file" class="call-active-banner text-white px-3 py-2 d-flex align-items-center justify-content-between rounded-top shadow-sm">
+						<div class="d-flex align-items-center gap-2 fw-bold small">
+							<span class="pulse-dot"></span>
+							<i class="bi bi-telephone-fill"></i>
+							<span>{{ call_status_text || '통화 진행 중 (CTI Active)' }}</span>
+						</div>
+						<div class="d-flex align-items-center gap-2 small">
+							<span class="badge bg-white text-danger fw-bolder px-2 py-1"><i class="bi bi-mic-fill me-1"></i>녹취작동 (Stereo REC)</span>
+							<span class="x-small opacity-90 ms-2 text-warning fw-bold" v-if="current_rec_file">REC: {{ current_rec_file }}</span>
+						</div>
+					</div>
+
 					<div class="card-body p-3 d-flex align-items-center justify-content-between">
                         <div class="d-flex align-items-center gap-4">
                             <div class="avatar-large bg-primary text-white">{{ selected_customer.cust_nm?.[0] }}</div>
@@ -80,7 +93,13 @@
                             </div>
                         </div>
                         <div class="d-flex gap-2">
-                            <button class="btn btn-primary rounded-pill px-4" @click="make_call" :disabled="ctiStore.isTalking">전화하기</button>
+                            <!-- 🚀 [해결] 통화 중 또는 전화 연결 시도 중일 때 빨간색 [전화끊기] 버튼 노출 -->
+                            <button v-if="ctiStore.isTalking || is_calling" class="btn btn-danger rounded-pill px-4 fw-bold shadow-sm" @click="hangup_call">
+								<i class="bi bi-telephone-x-fill me-1"></i>전화끊기
+							</button>
+                            <button v-else class="btn btn-primary rounded-pill px-4 fw-bold" @click="make_call">
+								<i class="bi bi-telephone-outbound-fill me-1"></i>전화하기
+							</button>
                             <button class="btn btn-outline-info rounded-pill px-4" @click="handle_invite" :disabled="!customer_info.email || !customer_info.email.trim()" :title="!customer_info.email ? '고객 이메일 정보 없음' : '채팅 상담 초대장 발송'">초대</button>
                         </div>
 					</div>
@@ -421,6 +440,22 @@ const load_customer_list = async () => {
     } catch (e) {}
 }
 
+const hangup_call = async () => {
+    const agentExten = (authStore.inner_no || '101').toString().trim();
+    try {
+        await api.get('/crm/cti/hangup', { params: { exten: agentExten } });
+        ctiStore.isTalking = false;
+        is_calling.value = false;
+        call_status_text.value = '';
+        vAlert('전화 통화가 끊어졌습니다.');
+    } catch (e) {
+        console.warn('전화끊기 처리:', e);
+        ctiStore.isTalking = false;
+        is_calling.value = false;
+        call_status_text.value = '';
+    }
+}
+
 const handle_save_all = async () => {
     if (!selected_customer.value) return vAlertError('대상 선택 필요');
     if (!call_result.rslt_cd) return vAlertError('결과 선택 필요');
@@ -453,6 +488,12 @@ const handle_save_all = async () => {
                 };
             })
         });
+
+        // 🚀 [해결] 상담 통합 저장 완료 시 CTI 전화 통화 자동 끊기 실행
+        if (ctiStore.isTalking || is_calling.value) {
+            await hangup_call();
+        }
+
         vAlert('정상적으로 저장되었습니다.');
         handle_camp_change();
     } catch (e) { vAlertError('저장 실패'); } finally { is_saving.value = false; }
@@ -483,24 +524,44 @@ const init_customer_table = () => {
 
 const apply_filter = (code: string) => { current_filter.value = code; load_customer_list(); }
 const format_date = (dt: any) => dt ? new Date(dt).toLocaleString() : '';
+const is_calling = ref(false)
+const call_status_text = ref('')
+
 const make_call = async () => {
-    if (selected_customer.value && customer_info.tel_no) {
-        try {
-            const res = await api.get('/crm/cti/make-call', {
-                params: {
-                    exten: authStore.inner_no,
-                    dest: customer_info.tel_no.replace(/-/g, ''),
-                    context: 'outbound-call'
-                }
-            });
-            if (res.data && res.data.recFile) {
-                // 🚀 [해결] 발신 성공 시 파일명을 화면 메모리에 저장
-                current_rec_file.value = res.data.recFile;
-                console.log('🎬 [OUTBOUND] 녹취 시작:', current_rec_file.value);
+    if (!selected_customer.value) {
+        return vAlertError('상담 대상을 먼저 선택해 주세요.');
+    }
+    const destNumber = (customer_info.tel_no || '').replace(/-/g, '').trim();
+    if (!destNumber) {
+        return vAlertError('고객의 전화번호 정보가 존재하지 않습니다.');
+    }
+
+    // 🚀 [해결] 내선번호 빈값 방지 (없을 시 내선 101 기본 세팅)
+    const agentExten = (authStore.inner_no || '101').toString().trim();
+
+    try {
+        is_calling.value = true;
+        call_status_text.value = `내선 ${agentExten}번 ➔ 고객 ${destNumber}번 CTI 전화 발신 연결 중...`;
+        vAlert(`내선 ${agentExten}번에서 ${destNumber}번으로 CTI 전화 발신 연결을 시도합니다...`);
+
+        const res = await api.get('/crm/cti/make-call', {
+            params: {
+                exten: agentExten,
+                dest: destNumber,
+                context: 'outbound-call'
             }
-        } catch (e) {
-            vAlertError('발신 요청 실패');
+        });
+
+        if (res.data && (res.data.recFile || res.data.recfile)) {
+            current_rec_file.value = res.data.recFile || res.data.recfile;
+            ctiStore.isTalking = true;
+            call_status_text.value = `🔴 통화 진행 중 (스테레오 녹취 가동 중)`;
+            vAlert(`[통화 연결 완료] 고객(${destNumber})님과 CTI 통화 및 스테레오 녹취가 진행 중입니다.`);
         }
+    } catch (e) {
+        is_calling.value = false;
+        call_status_text.value = '';
+        vAlertError('발신 요청 실패 - 내선 전화기 연결 상태를 확인하세요.');
     }
 }
 const handle_invite = async () => {
@@ -663,6 +724,23 @@ onUnmounted(() => {
 .customer-active-card { background: linear-gradient(to right, #ffffff, #f0f7ff); border-left: 5px solid #005a9f !important; }
 .avatar-large { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 800; }
 .customer-active-card h4 { font-size: 1.1rem; }
+
+/* 🚀 실시간 CTI 통화 중 & 스테레오 녹취 인디케이터 배너 */
+.call-active-banner {
+    background: linear-gradient(90deg, #dc3545 0%, #b02a37 100%) !important;
+}
+.pulse-dot {
+    width: 10px;
+    height: 10px;
+    background-color: #ffffff;
+    border-radius: 50%;
+    display: inline-block;
+    animation: blinkPulse 1.2s infinite alternate;
+}
+@keyframes blinkPulse {
+    0% { opacity: 0.3; transform: scale(0.8); }
+    100% { opacity: 1; transform: scale(1.3); }
+}
 .ext-item { white-space: nowrap; font-size: 0.7rem; }
 .ext-item .key { color: #666; font-weight: bold; margin-right: 4px; }
 .ext-item .val { color: #005a9f; font-weight: 600; }

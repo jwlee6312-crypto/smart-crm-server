@@ -61,16 +61,30 @@ public class AsteriskService implements ManagerEventListener {
     }
 
     private void handleDialBegin(DialBeginEvent e) {
+        String channel = e.getChannel();
         String destChannel = e.getDestChannel();
+        String callerIdName = e.getCallerIdName();
+        String callerIdNum = e.getCallerIdNum();
+
+        log.info("🎯 [TRACE-1] DialBeginEvent 감지! Channel: {}, DestChannel: {}, CallerIdName: {}, CallerIdNum: {}", 
+                channel, destChannel, callerIdName, callerIdNum);
+
+        // 🚀 [해결] 아웃바운드(발신) 통화 시 인바운드 착신 팝업 전송 원천 차단!
+        if ((channel != null && (channel.contains("outbound") || channel.contains("OUT") || channel.contains("CRM OUT"))) ||
+            (callerIdName != null && callerIdName.contains("CRM OUT")) ||
+            (callerIdNum != null && callerIdNum.contains("CRM OUT")) ||
+            (destChannel != null && (destChannel.contains("outbound") || destChannel.contains("OUT")))) {
+            log.info("🛑 [OUTBOUND CALL DETECTED] 아웃바운드 전화 발신이므로 인바운드 팝업을 전송하지 않습니다. Channel: {}", channel);
+            return;
+        }
+
         String ext = extractNumberOnly(destChannel);
-        log.info("🎯 [TRACE-1] DialBeginEvent 감지됨! DestChannel: {}, ExtractedExt: {}, CallerId: {}, Channel: {}, LinkedId: {}", 
-                destChannel, ext, e.getCallerIdNum(), e.getChannel(), e.getLinkedId());
         if (ext != null) {
             String cleanExt = ext.trim();
-            log.info("📢 [POPUP] DialBegin 신호 수신: 내선 [{}] <- 고객 채널 [{}]", cleanExt, e.getChannel());
-            exten_caller_channel.put(cleanExt, e.getChannel());
+            log.info("📢 [INBOUND POPUP] 인바운드 착신 팝업 전송: 내선 [{}] <- 고객 채널 [{}]", cleanExt, channel);
+            exten_caller_channel.put(cleanExt, channel);
             exten_linked_id.put(cleanExt, e.getLinkedId());
-            sendInboundPopup(cleanExt, e.getCallerIdNum(), e.getChannel(), e.getLinkedId());
+            sendInboundPopup(cleanExt, callerIdNum, channel, e.getLinkedId());
         } else {
             log.warn("⚠️ [TRACE-1] DialBeginEvent에서 내선번호 추출 실패 (destChannel: {})", destChannel);
         }

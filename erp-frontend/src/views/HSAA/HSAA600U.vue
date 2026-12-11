@@ -111,20 +111,28 @@ const fetchGoals = async () => {
     const res = await api.get('/hsaa/targets', {
       params: { yyyy: filter.yyyy, userid: filter.userid }
     })
-    grid?.setData(res.data || [])
-    vAlert('목표 데이터를 조회합니다.')
+    const list = res.data?.data || res.data || [];
+    grid?.setData(list)
+    if (!filter.userid || filter.userid === '000') {
+      vAlert('전체 영업사원 합계 목표 데이터를 조회합니다.');
+    } else {
+      vAlert('영업사원 개별 목표 데이터를 조회합니다.');
+    }
   } catch (e) {
     vAlertError('조회 중 오류 발생')
   }
 }
 
 const saveGoals = async () => {
+  if (!filter.userid || filter.userid === '000') {
+    return vAlertError('전체 (요약) 상태에서는 수정을 할 수 없습니다. 개별 영업사원을 선택한 후 저장해 주세요.');
+  }
   try {
     await api.post('/hsaa/targets/save', {
       userid: filter.userid,
       targets: grid?.getData()
     })
-    vAlert('설정된 모든 영업 목표가 저장되었습니다.')
+    vAlert('설정된 영업 목표가 성공적으로 저장되었습니다.')
   } catch (e) {
     vAlertError('저장 실패')
   }

@@ -27,16 +27,20 @@
         )
         select
             m.mm,
-            IFNULL(t.plan_amt, 0) as planamt,
-            IFNULL(t.contact_cnt, 0) as contactcnt,
-            IFNULL(t.consult_cnt, 0) as consultcnt,
-            IFNULL(t.salesid_cnt, 0) as salesidcnt,
+            IFNULL(SUM(t.plan_amt), 0) as planamt,
+            IFNULL(SUM(t.contact_cnt), 0) as contactcnt,
+            IFNULL(SUM(t.consult_cnt), 0) as consultcnt,
+            IFNULL(SUM(t.salesid_cnt), 0) as salesidcnt,
             CONCAT(#{yyyy}, m.mm) as yymm,
-            t.userid,
-            t.cmpycd,
-            t.deptcd
+            #{userid} as userid,
+            #{cmpycd} as cmpycd
         from Months m
-        left outer join hsaa600t_tbl t on t.cmpycd = #{cmpycd} and t.userid = #{userid} and t.yymm = CONCAT(#{yyyy}, m.mm)
+        left outer join hsaa600t_tbl t on t.cmpycd = #{cmpycd}
+                                      and t.yymm = CONCAT(#{yyyy}, m.mm)
+                                      <if test="userid != null and userid != '' and userid != '000'">
+                                      and t.userid = #{userid}
+                                      </if>
+        group by m.mm
         order by m.mm
     </select>
 
@@ -290,57 +294,121 @@
         order by tt.deptnm, tt.usernm
     </select>
 
-    <!-- HSAA370S 성공실패원인분석 -->
+    <!-- HSAA370S 성공실패원인분석 (사용자 마스터 haba920t_tbl.deptcd 명시 참조) -->
     <select id="selectCauseAnalysis" resultType="com.crmbank.erp.hsaa.dto.Hsaa370sDto">
-        select tt.deptcd, tt.deptnm, tt.userid, tt.usernm,
+        select tt.deptcd, IFNULL(tt.deptnm, '기타부서') as deptnm, tt.userid, IFNULL(tt.usernm, '담당자미정') as usernm,
                sum(tt.tot_cnt) as totcnt,
                sum(tt.wincd_cnt) as wincdcnt,
                sum(tt.failcd_cnt) as failcdcnt,
                sum(tt.hold_cnt) as holdcnt
         FROM (
-            select a.deptcd, c.deptnm, a.userid, b.usernm, count(*) as tot_cnt, 0 as wincd_cnt, 0 as failcd_cnt, 0 as hold_cnt
+            /* 1. 전체 등록 건수 */
+            select IFNULL(b.deptcd, '00000') as deptcd,
+                   IFNULL(c.deptnm, '기타부서') as deptnm,
+                   a.userid as userid,
+                   IFNULL(b.usernm, '담당자미정') as usernm,
+                   count(*) as tot_cnt,
+                   0 as wincd_cnt,
+                   0 as failcd_cnt,
+                   0 as hold_cnt
             from hsaa200t_tbl a
             left outer join haba920t_tbl b on a.cmpycd = b.cmpycd and a.userid = b.userid
-            left outer join haba120t_tbl c on a.cmpycd = c.cmpycd and a.deptcd = c.deptcd
+            left outer join haba120t_tbl c on b.cmpycd = c.cmpycd and b.deptcd = c.deptcd
             where a.cmpycd = #{cmpycd}
-              and left(a.addtime, 10) between #{sdate} and #{edate}
-              <if test="deptcd != null and deptcd != '' and deptcd != '00000'"> and a.deptcd = #{deptcd} </if>
+              and (
+                  REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '')
+               OR #{sdate} IS NULL OR #{sdate} = ''
+              )
+              <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+              and (
+                  b.deptcd = #{deptcd}
+               OR b.deptcd IN (select deptcd from haba120t_tbl where cmpycd = #{cmpycd} and udept = #{deptcd})
+              )
+              </if>
               <if test="item != null and item != '' and item != '000'"> and a.item = #{item} </if>
-            group by a.deptcd, c.deptnm, a.userid, b.usernm
+            group by IFNULL(b.deptcd, '00000'), IFNULL(c.deptnm, '기타부서'), a.userid, IFNULL(b.usernm, '담당자미정')
 
             UNION ALL
-            select a.deptcd, c.deptnm, a.userid, b.usernm, 0 as tot_cnt, count(*) as wincd_cnt, 0 as failcd_cnt, 0 as hold_cnt
+            /* 2. 성공 건수 (state = '900') */
+            select IFNULL(b.deptcd, '00000') as deptcd,
+                   IFNULL(c.deptnm, '기타부서') as deptnm,
+                   a.userid as userid,
+                   IFNULL(b.usernm, '담당자미정') as usernm,
+                   0 as tot_cnt,
+                   count(*) as wincd_cnt,
+                   0 as failcd_cnt,
+                   0 as hold_cnt
             from hsaa200t_tbl a
             left outer join haba920t_tbl b on a.cmpycd = b.cmpycd and a.userid = b.userid
-            left outer join haba120t_tbl c on a.cmpycd = c.cmpycd and a.deptcd = c.deptcd
+            left outer join haba120t_tbl c on b.cmpycd = c.cmpycd and b.deptcd = c.deptcd
             where a.cmpycd = #{cmpycd} and a.state = '900'
-              and left(a.realdt, 10) between #{sdate} and #{edate}
-              <if test="deptcd != null and deptcd != '' and deptcd != '00000'"> and a.deptcd = #{deptcd} </if>
+              and (
+                  REPLACE(REPLACE(LEFT(IFNULL(a.realdt, a.addtime), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '')
+               OR #{sdate} IS NULL OR #{sdate} = ''
+              )
+              <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+              and (
+                  b.deptcd = #{deptcd}
+               OR b.deptcd IN (select deptcd from haba120t_tbl where cmpycd = #{cmpycd} and udept = #{deptcd})
+              )
+              </if>
               <if test="item != null and item != '' and item != '000'"> and a.item = #{item} </if>
-            group by a.deptcd, c.deptnm, a.userid, b.usernm
-
-            union all
-            select a.deptcd, c.deptnm, a.userid, b.usernm, 0 as tot_cnt, 0 as wincd_cnt, count(*) as failcd_cnt, 0 as hold_cnt
-            from hsaa200t_tbl a
-            left outer join haba920t_tbl b on a.cmpycd = b.cmpycd and a.userid = b.userid
-            left outer join haba120t_tbl c on a.cmpycd = c.cmpycd and a.deptcd = c.deptcd
-            where a.cmpycd = #{cmpycd} and a.state in ('910','930')
-              and left(a.faildt, 10) between #{sdate} and #{edate}
-              <if test="deptcd != null and deptcd != '' and deptcd != '00000'"> and a.deptcd = #{deptcd} </if>
-              <if test="item != null and item != '' and item != '000'"> and a.item = #{item} </if>
-            group by a.deptcd, c.deptnm, a.userid, b.usernm
+            group by IFNULL(b.deptcd, '00000'), IFNULL(c.deptnm, '기타부서'), a.userid, IFNULL(b.usernm, '담당자미정')
 
             UNION ALL
-            select a.deptcd, c.deptnm, a.userid, b.usernm, 0 as tot_cnt, 0 as wincd_cnt, 0 as failcd_cnt, count(*) as hold_cnt
+            /* 3. 실패 건수 (state in '910', '930') */
+            select IFNULL(b.deptcd, '00000') as deptcd,
+                   IFNULL(c.deptnm, '기타부서') as deptnm,
+                   a.userid as userid,
+                   IFNULL(b.usernm, '담당자미정') as usernm,
+                   0 as tot_cnt,
+                   0 as wincd_cnt,
+                   count(*) as failcd_cnt,
+                   0 as hold_cnt
             from hsaa200t_tbl a
             left outer join haba920t_tbl b on a.cmpycd = b.cmpycd and a.userid = b.userid
-            left outer join haba120t_tbl c on a.cmpycd = c.cmpycd and a.deptcd = c.deptcd
-            where a.cmpycd = #{cmpycd} and a.state = '920'
-              and left(a.faildt, 10) between #{sdate} and #{edate}
-              <if test="deptcd != null and deptcd != '' and deptcd != '00000'"> and a.deptcd = #{deptcd} </if>
+            left outer join haba120t_tbl c on b.cmpycd = c.cmpycd and b.deptcd = c.deptcd
+            where a.cmpycd = #{cmpycd} and a.state in ('910','930')
+              and (
+                  REPLACE(REPLACE(LEFT(IFNULL(a.faildt, a.addtime), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '')
+               OR #{sdate} IS NULL OR #{sdate} = ''
+              )
+              <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+              and (
+                  b.deptcd = #{deptcd}
+               OR b.deptcd IN (select deptcd from haba120t_tbl where cmpycd = #{cmpycd} and udept = #{deptcd})
+              )
+              </if>
               <if test="item != null and item != '' and item != '000'"> and a.item = #{item} </if>
-            group by a.deptcd, c.deptnm, a.userid, b.usernm
-        ) TT
+            group by IFNULL(b.deptcd, '00000'), IFNULL(c.deptnm, '기타부서'), a.userid, IFNULL(b.usernm, '담당자미정')
+
+            UNION ALL
+            /* 4. 보류 건수 (state = '920', holdondt 및 addtime 지원) */
+            select IFNULL(b.deptcd, '00000') as deptcd,
+                   IFNULL(c.deptnm, '기타부서') as deptnm,
+                   a.userid as userid,
+                   IFNULL(b.usernm, '담당자미정') as usernm,
+                   0 as tot_cnt,
+                   0 as wincd_cnt,
+                   0 as failcd_cnt,
+                   count(*) as hold_cnt
+            from hsaa200t_tbl a
+            left outer join haba920t_tbl b on a.cmpycd = b.cmpycd and a.userid = b.userid
+            left outer join haba120t_tbl c on b.cmpycd = c.cmpycd and b.deptcd = c.deptcd
+            where a.cmpycd = #{cmpycd} and a.state = '920'
+              and (
+                  REPLACE(REPLACE(LEFT(IFNULL(IFNULL(a.holdondt, a.faildt), a.addtime), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '')
+               OR #{sdate} IS NULL OR #{sdate} = ''
+              )
+              <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+              and (
+                  b.deptcd = #{deptcd}
+               OR b.deptcd IN (select deptcd from haba120t_tbl where cmpycd = #{cmpycd} and udept = #{deptcd})
+              )
+              </if>
+              <if test="item != null and item != '' and item != '000'"> and a.item = #{item} </if>
+            group by IFNULL(b.deptcd, '00000'), IFNULL(c.deptnm, '기타부서'), a.userid, IFNULL(b.usernm, '담당자미정')
+        ) tt
         group by tt.deptcd, tt.deptnm, tt.userid, tt.usernm
         order by tt.deptnm, tt.usernm
     </select>
@@ -670,6 +738,21 @@
                 <if test="channelkind == 'C999'"> and b.custgbn = '020' and a.foredelivdt &lt; #{sdate} </if>
             </if>
 
+            <if test="gubun == '370'">
+                <if test="code == '900'">
+                    and a.state = '900'
+                    and (REPLACE(REPLACE(LEFT(IFNULL(a.realdt, a.addtime), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '') OR #{sdate} IS NULL OR #{sdate} = '')
+                </if>
+                <if test="code == '910' or code == '930'">
+                    and a.state in ('910','930')
+                    and (REPLACE(REPLACE(LEFT(IFNULL(a.faildt, a.addtime), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '') OR #{sdate} IS NULL OR #{sdate} = '')
+                </if>
+                <if test="code == '920'">
+                    and a.state = '920'
+                    and (REPLACE(REPLACE(LEFT(IFNULL(IFNULL(a.holdondt, a.faildt), a.addtime), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '') OR #{sdate} IS NULL OR #{sdate} = '')
+                </if>
+            </if>
+
             <if test="gubun == 'K7'">
                 <if test="code == '000'"> and left(a.addtime, 10) between #{sdate} and #{edate} </if>
                 <if test="code == '100' or code == '200' or code == '300' or code == '400'"> and a.state = #{code} </if>
@@ -678,7 +761,7 @@
                 <if test="rtncd != null and rtncd != ''"> and a.rtncd = #{rtncd} </if>
             </if>
         </where>
-        ORDER BY A.SALESID DESC
+        ORDER BY a.salesid DESC
     </select>
 
     <!-- 1. 영업마스터 (HSAA200T) -->

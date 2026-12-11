@@ -25,6 +25,11 @@ public class BriefingDashboardController {
         UserSession user = (UserSession) session.getAttribute("user_session");
         if (user == null) return ResponseEntity.status(401).build();
 
-        return ResponseEntity.ok(briefingService.getBriefingData(user.getCmpycd()));
+        String cmpycd = user.getCmpycd();
+        String deptcd = user.getDeptcd();
+        String userid = user.getUserid();
+
+        log.info("📊 [OPERATION COCKPIT] getBriefingData: cmpycd={}, deptcd={}, userid={}", cmpycd, deptcd, userid);
+        return ResponseEntity.ok(briefingService.getBriefingData(cmpycd, deptcd, userid));
     }
 }
