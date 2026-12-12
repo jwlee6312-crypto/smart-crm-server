@@ -77,7 +77,7 @@
                 <th class="sticky-col second-col">담당자</th>
                 <th>구분</th>
                 <th>영업품목</th>
-                <th>선정</th><th>접촉</th><th>제안</th><th>계약단계</th>
+                <th>고객접촉</th><th>가망고객</th><th>제안견적</th><th>계약단계</th>
                 <th>성공</th><th>실패</th><th>보류</th><th>포기</th>
                 <th>계약단계</th><th>수주</th>
               </tr>
@@ -153,17 +153,23 @@ const fetchMatrix = async () => {
       params: { stdymd: filter.stdymd.replace(/-/g, ''), deptcd: filter.deptcd === '00000' ? '' : filter.deptcd }
     })
 
-    const rawData: any[] = res.data || []
+    const raw = res.data?.data || res.data || []
+    const data: any[] = Array.isArray(raw) ? raw : []
     const grouped: any = {}
 
-    rawData.forEach(item => {
-        if (!grouped[item.deptcd]) {
-            grouped[item.deptcd] = { deptcd: item.deptcd, deptnm: item.deptnm, users: {} }
+    data.forEach(item => {
+        const dCd = item.deptcd || '00000'
+        const dNm = item.deptnm || '기타부서'
+        const uId = item.userid || 'SYSTEM'
+        const uNm = item.usernm || '담당자미정'
+
+        if (!grouped[dCd]) {
+            grouped[dCd] = { deptcd: dCd, deptnm: dNm, users: {} }
         }
-        if (!grouped[item.deptcd].users[item.userid]) {
-            grouped[item.deptcd].users[item.userid] = { userid: item.userid, usernm: item.usernm, items: [] }
+        if (!grouped[dCd].users[uId]) {
+            grouped[dCd].users[uId] = { userid: uId, usernm: uNm, items: [] }
         }
-        grouped[item.deptcd].users[item.userid].items.push(item)
+        grouped[dCd].users[uId].items.push(item)
     })
 
     matrixData.value = Object.values(grouped).map((dept: any) => ({

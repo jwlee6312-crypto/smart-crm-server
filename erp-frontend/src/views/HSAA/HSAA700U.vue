@@ -480,11 +480,11 @@ const initTabulator = () => {
       { title: "", formatter: "rowSelection", titleFormatter: "rowSelection", width: 50, hozAlign: "center", headerSort: false, cellClick: (e, cell) => {
           cell.getRow().toggleSelect();
       }},
-      { title: "방문예정일", field: "plan_dt", width: 110, hozAlign: "center", cssClass: "fw-bold text-primary", editor: "input" },
-      { title: "거래처명", field: "custnm", width: 160, hozAlign: "left" },
+      { title: "방문예정일", field: "plan_dt", width: 120, hozAlign: "center", cssClass: "fw-bold text-primary", editor: "input" },
+      { title: "거래처명", field: "custnm", width: 200, hozAlign: "left" },
       { title: "영업건명", field: "deal_title", minWidth: 200, hozAlign: "left" },
-      { title: "중요도(등급)", field: "import_nm", width: 100, hozAlign: "center" },
-      { title: "확도(%)", field: "succrate", width: 80, hozAlign: "center" },
+      { title: "중요도(등급)", field: "import_nm", width: 120, hozAlign: "center" },
+      { title: "확도(%)", field: "succrate", width: 120, hozAlign: "center" },
       { title: "최종접촉일", field: "lastmtdt", width: 110, hozAlign: "center" },
       { title: "주소", field: "address", minWidth: 250, hozAlign: "left" },
       { title: "상담작성", width: 90, hozAlign: "center", headerSort: false, formatter: () => "<button class='btn btn-xs btn-primary py-0 px-1' style='font-size:11px;'>상담작성</button>", cellClick: (e, cell) => {

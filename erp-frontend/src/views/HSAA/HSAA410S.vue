@@ -80,7 +80,7 @@
                 <th class="sticky-col first-col">부서명</th>
                 <th class="sticky-col second-col">담당자</th>
                 <th>유치경로</th>
-                <th>선정</th><th>접촉</th><th>제안</th><th>설치</th>
+                <th>고객접촉</th><th>가망고객</th><th>제안견적</th><th>계약단계</th>
                 <th>성공</th><th>실패</th>
               </tr>
             </thead>
@@ -149,37 +149,53 @@ const listGridRef = ref(null)
 
 const fetchMatrix = async () => {
   try {
-    const res = await api.get('/hsaa/dashboard/stats', {
+    const res = await api.get('/hsaa/routes/status', {
       params: {
-        yymm: filter.sdate.replace(/-/g, '').substring(0, 6),
+        sdate: filter.sdate.replace(/-/g, ''),
+        edate: filter.edate.replace(/-/g, ''),
         deptcd: filter.deptcd === '00000' ? '' : filter.deptcd
       }
     })
 
-    const data: any[] = res.data || []
-    const g10 = data.filter(item => item.gubun === 'G10')
+    const list: any[] = res.data?.data || res.data || []
 
-    // 유치경로별 데이터 가공
-    const routesMap: any = {}
-    routeCodes.value.forEach(rc => {
-        routesMap[rc.code] = { code: rc.code, name: rc.cdnm, total: 0, s100: 0, s200: 0, s300: 0, s400: 0, s900: 0, s910: 0, s920: 0, s930: 0 }
-    })
+    // 🚀 [해결] HSAA410S 전용 독립 API 수신 후 부서별/담당자별/유치경로별 데이터 그룹화
+    const deptsMap: any = {}
 
-    g10.forEach(item => {
-        const route = routesMap[item.code]
-        if (route) {
-            const val = Number(item.val) || 0
-            route['s' + item.code1] = val
-            route.total += val
+    list.forEach(item => {
+        const dCd = item.deptcd || '00000'
+        const dNm = item.deptnm || '기타부서'
+        const uId = item.userid || 'SYSTEM'
+        const uNm = item.usernm || '담당자미정'
+
+        if (!deptsMap[dCd]) {
+            deptsMap[dCd] = { deptcd: dCd, deptnm: dNm, usersMap: {} }
         }
+        if (!deptsMap[dCd].usersMap[uId]) {
+            deptsMap[dCd].usersMap[uId] = { userid: uId, usernm: uNm, routes: [] }
+        }
+
+        deptsMap[dCd].usersMap[uId].routes.push({
+            code: item.rtncd,
+            name: item.rtnnm,
+            total: item.totcnt || 0,
+            s100: item.s100 || 0,
+            s200: item.s200 || 0,
+            s300: item.s300 || 0,
+            s400: item.s400 || 0,
+            s900: item.s900 || 0,
+            s910: item.s910 || 0,
+            s920: item.s920 || 0
+        })
     })
 
-    // 단순하게 전체 합계로 표시 (부서 구분이 HsaaStatDto에 없으므로)
-    matrixData.value = [{
-        deptcd: '00000', deptnm: '전체',
-        users: [{ userid: 'TOTAL', usernm: '전사 합계', routes: Object.values(routesMap) }]
-    }]
+    const finalDepts = Object.values(deptsMap).map((d: any) => ({
+        deptcd: d.deptcd,
+        deptnm: d.deptnm,
+        users: Object.values(d.usersMap)
+    }))
 
+    matrixData.value = finalDepts
     vAlert('조회 완료')
   } catch (e) {
     vAlertError('조회 실패')
@@ -224,8 +240,12 @@ onMounted(async () => {
     users.forEach((u: any) => { if (u.deptcd) depts[u.deptcd] = u.deptnm })
     deptList.value = [{ cd: '00000', nm: '전체 부서' }, ...Object.entries(depts).map(([cd, nm]) => ({ cd, nm }))]
 
-    const resRoutes = await api.get('/comm/codes/H040') // 유치경로 공통코드
-    routeCodes.value = resRoutes.data.map((c: any) => ({ code: c.codecd, cdnm: c.codenm }))
+    // 🚀 [해결] hsba900t_tbl 테이블의 cdgbn='695' (유치경로) 공통코드 조회
+    const resRoutes = await api.get('/hsaa/codes/695')
+    const rawRoutes = resRoutes.data?.data || resRoutes.data || []
+    if (Array.isArray(rawRoutes) && rawRoutes.length > 0) {
+        routeCodes.value = rawRoutes.map((c: any) => ({ code: c.codecd || c.code, cdnm: c.codenm || c.cdnm }))
+    }
   } catch (e) {}
   nextTick(() => {
     listGrid = new Tabulator(listGridRef.value!, { layout: "fitColumns", selectable: 1, height: "100%", columns: [ { title: "No", formatter: "rownum", width: 40 }, { title: "거래처명", field: "custnm", widthGrow: 1, cssClass: "fw-bold small" }, { title: "영업건명", field: "salestitle", widthGrow: 1.5, cssClass: "small text-primary" } ] });

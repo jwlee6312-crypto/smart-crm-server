@@ -137,10 +137,10 @@ const detailViewerRef = ref<any>(null)
 const listGridRef = ref(null)
 
 const stages = [
-    { code: '100', name: '고객선정' },
-    { code: '200', name: '고객접촉' },
+    { code: '100', name: '고객접촉' },
+    { code: '200', name: '가망고객' },
     { code: '300', name: '제안견적' },
-    { code: '400', name: '설치' },
+    { code: '400', name: '계약단계' },
     { code: '900', name: '성공' },
     { code: '910', name: '실패' },
     { code: '920', name: '보류' },

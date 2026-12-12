@@ -452,6 +452,11 @@ public class HsaaService {
         return hsaaMapper.selectWeeklyStageStatus(cmpycd, stdymd.replace("-", ""), deptcd);
     }
 
+    // --- HSAA410S 유치경로별 현황 ---
+    public List<com.crmbank.erp.hsaa.dto.Hsaa410sDto> getRouteStatus(String cmpycd, String sdate, String edate, String deptcd) {
+        return hsaaMapper.selectRouteStatus(cmpycd, sdate, edate, deptcd);
+    }
+
     // --- HSAA340S 영업단계별 진행현황 ---
     public List<Hsaa340sDto> getStageProgressStatus(String cmpycd, String sdate, String edate, String deptcd) {
         return hsaaMapper.selectStageProgressStatus(cmpycd, sdate, edate, deptcd);
@@ -463,8 +468,12 @@ public class HsaaService {
     }
 
     // --- HSAA200S 영업종합현황 (Dashboard) ---
+    public List<HsaaStatDto> getDashboardStats(String cmpycd, String yymm, String userid, String day1, String day2, String deptcd) {
+        return hsaaMapper.selectDashboardStats(cmpycd, yymm.replace("-", ""), userid, day1, day2, deptcd);
+    }
+
     public List<HsaaStatDto> getDashboardStats(String cmpycd, String yymm, String userid, String day1, String day2) {
-        return hsaaMapper.selectDashboardStats(cmpycd, yymm.replace("-", ""), userid, day1, day2);
+        return getDashboardStats(cmpycd, yymm, userid, day1, day2, "");
     }
 
     public List<Hsaa200tDto> getDashboardDetailList(

@@ -337,6 +337,22 @@ public class HsaaController {
 
     // --- HSAA340S 영업단계별 진행현황 API ---
 
+    // --- HSAA410S 유치경로별 현황 API ---
+
+    @GetMapping("/routes/status")
+    public ResponseEntity<ApiResponse<List<com.crmbank.erp.hsaa.dto.Hsaa410sDto>>> getRouteStatus(
+            @RequestParam String sdate,
+            @RequestParam String edate,
+            @RequestParam(required = false) String deptcd,
+            HttpSession session) {
+        
+        UserSession user = (UserSession) session.getAttribute("user_session");
+        if (user == null) return ResponseEntity.status(401).build();
+
+        List<com.crmbank.erp.hsaa.dto.Hsaa410sDto> result = hsaaService.getRouteStatus(user.getCmpycd(), sdate, edate, deptcd);
+        return ResponseEntity.ok(ApiResponse.success(result, "조회 성공"));
+    }
+
     @GetMapping("/stages/progress")
     public ResponseEntity<ApiResponse<List<Hsaa340sDto>>> getStageProgressStatus(
             @RequestParam String sdate,
@@ -375,12 +391,13 @@ public class HsaaController {
             @RequestParam(required = false) String userid,
             @RequestParam(defaultValue = "30") String day1,
             @RequestParam(defaultValue = "30") String day2,
+            @RequestParam(required = false) String deptcd,
             HttpSession session) {
         
         UserSession user = (UserSession) session.getAttribute("user_session");
         if (user == null) return ResponseEntity.status(401).build();
 
-        List<HsaaStatDto> result = hsaaService.getDashboardStats(user.getCmpycd(), yymm, userid, day1, day2);
+        List<HsaaStatDto> result = hsaaService.getDashboardStats(user.getCmpycd(), yymm, userid, day1, day2, deptcd);
         return ResponseEntity.ok(ApiResponse.success(result, "조회 성공"));
     }
 

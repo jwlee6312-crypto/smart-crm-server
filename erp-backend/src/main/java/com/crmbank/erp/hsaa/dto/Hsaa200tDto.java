@@ -48,6 +48,8 @@ public class Hsaa200tDto {
     private String coachingcd; // 팀장분류 (HABA900T 882)
     
     private String importrank; // IMPORT column
+    private String importranknm; // 중요도 명칭 (상/중/하)
+    private String rtnnm; // 유치경로 명칭
     private String svcno;
     private String updtime;
     private String updemp;

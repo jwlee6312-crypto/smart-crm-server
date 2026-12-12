@@ -237,61 +237,100 @@
         order by tt.deptcd, tt.usernm
     </select>
 
-    <!-- HSAA380S 주간 영업단계 현황 -->
+    <!-- HSAA380S 주간 영업단계 현황 (hsaa810t_tbl LEFT JOIN 및 상위부서 udept 계층 지원) -->
     <select id="selectWeeklyStageStatus" resultType="com.crmbank.erp.hsaa.dto.Hsaa380sDto">
-        select tt.deptcd, tt.deptnm, tt.userid, tt.usernm, tt.custgbn, tt.itemcd, kk.itemnm,
+        select IFNULL(tt.deptcd, '00000') as deptcd,
+               IFNULL(tt.deptnm, '기타부서') as deptnm,
+               tt.userid,
+               IFNULL(tt.usernm, '담당자미정') as usernm,
+               IFNULL(tt.custgbn, '010') as custgbn,
+               IFNULL(tt.itemcd, '000') as itemcd,
+               IFNULL(kk.itemnm, '전체/기타품목') as itemnm,
                sum(s100) as s100, sum(s200) as s200, sum(s300) as s300, sum(s400) as s400,
                sum(s900) as s900, sum(s910) as s910, sum(s920) as s920, sum(s930) as s930,
                sum(n400) as n400, sum(n900) as n900, sum(n999) as n999
         from (
-            select a.cmpycd, a.deptcd, c.deptnm, a.userid, b.usernm, d.custgbn, k.itemcd,
+            select a.cmpycd, IFNULL(b.deptcd, a.deptcd) as deptcd, c.deptnm, a.userid, b.usernm, d.custgbn, IFNULL(k.itemcd, '000') as itemcd,
                    sum(case when a.state='100' then 1 else 0 end) as s100,
                    sum(case when a.state='200' then 1 else 0 end) as s200,
                    sum(case when a.state='300' then 1 else 0 end) as s300,
                    sum(case when a.state='400' then 1 else 0 end) as s400,
                    sum(case when a.state='900' then 1 else 0 end) as s900,
-                   sum(case when a.state='910' then 1 else 0 end) as s910,
+                   sum(case when a.state in ('910','930') then 1 else 0 end) as s910,
                    sum(case when a.state='920' then 1 else 0 end) as s920,
                    sum(case when a.state='930' then 1 else 0 end) as s930,
                    0 as n400, 0 as n900, 0 as n999
-            from hsaa200t_tbl a join hsaa810t_tbl k on a.cmpycd=k.cmpycd and a.custcd=k.custcd and a.salesid=k.salesid
-            join haba920t_tbl b on a.cmpycd=b.cmpycd and a.userid=b.userid
-            join haba120t_tbl c on b.cmpycd=c.cmpycd and b.deptcd=c.deptcd
-            join haba020t_tbl d on a.cmpycd=d.cmpycd and a.custcd=d.custcd
-            where a.cmpycd=#{cmpycd}
-            group by a.cmpycd, a.deptcd, c.deptnm, a.userid, b.usernm, d.custgbn, k.itemcd
-
-            union all
-            select a.cmpycd, a.deptcd, c.deptnm, a.userid, b.usernm, d.custgbn, k.itemcd, 0,0,0,0,0,0,0,0, 1, 0, 0
-            from hsaa200t_tbl a join hsaa810t_tbl k on a.cmpycd=k.cmpycd and a.custcd=k.custcd and a.salesid=k.salesid
-            join haba920t_tbl b on a.cmpycd=b.cmpycd and a.userid=b.userid
-            join haba120t_tbl c on b.cmpycd=c.cmpycd and b.deptcd=c.deptcd
-            join haba020t_tbl d on a.cmpycd=d.cmpycd and a.custcd=d.custcd
-            where a.cmpycd=#{cmpycd}
-
-            union all
-            select a.cmpycd, a.deptcd, c.deptnm, a.userid, b.usernm, d.custgbn, k.itemcd, 0,0,0,0,0,0,0,0, 0, 1, 0
-            from hsaa200t_tbl a join hsaa810t_tbl k on a.cmpycd=k.cmpycd and a.custcd=k.custcd and a.salesid=k.salesid
-            join haba920t_tbl b on a.cmpycd=b.cmpycd and a.userid=b.userid
-            join haba120t_tbl c on b.cmpycd=c.cmpycd and b.deptcd=c.deptcd
-            join haba020t_tbl d on a.cmpycd=d.cmpycd and a.custcd=d.custcd
-            where a.cmpycd=#{cmpycd}
-
-            union all
-            select a.cmpycd, a.deptcd, c.deptnm, a.userid, b.usernm, d.custgbn, k.itemcd, 0,0,0,0,0,0,0,0, 0, 0, 1
-            from hsaa200t_tbl a join hsaa810t_tbl k on a.cmpycd=k.cmpycd and a.custcd=k.custcd and a.salesid=k.salesid
-            join haba920t_tbl b on a.cmpycd=b.cmpycd and a.userid=b.userid
-            join haba120t_tbl c on b.cmpycd=c.cmpycd and b.deptcd=c.deptcd
-            join haba020t_tbl d on a.cmpycd=d.cmpycd and a.custcd=d.custcd
-            where a.cmpycd=#{cmpycd} and a.state='400' and (a.realdt='' or a.realdt is null)
-        ) tt join hsba010t_tbl kk on tt.cmpycd=kk.cmpycd and tt.itemcd=kk.itemcd
+            from hsaa200t_tbl a
+            left outer join hsaa810t_tbl k on a.cmpycd=k.cmpycd and a.custcd=k.custcd and a.salesid=k.salesid
+            left outer join haba920t_tbl b on a.cmpycd=b.cmpycd and a.userid=b.userid
+            left outer join haba120t_tbl c on b.cmpycd=c.cmpycd and b.deptcd=c.deptcd
+            left outer join haba020t_tbl d on a.cmpycd=d.cmpycd and a.custcd=d.custcd
+            where UPPER(a.cmpycd)=UPPER(#{cmpycd})
+            group by a.cmpycd, IFNULL(b.deptcd, a.deptcd), c.deptnm, a.userid, b.usernm, d.custgbn, IFNULL(k.itemcd, '000')
+        ) tt
+        left outer join hsba010t_tbl kk on tt.cmpycd=kk.cmpycd and tt.itemcd=kk.itemcd
         <where>
             <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
-                and tt.deptcd in (select deptcd from select_dept_tbl where sdeptcd = #{deptcd})
+                and (
+                    tt.deptcd = #{deptcd}
+                 or tt.deptcd in (select deptcd from haba120t_tbl where cmpycd = #{cmpycd} and udept = #{deptcd})
+                )
             </if>
         </where>
         group by tt.deptcd, tt.deptnm, tt.userid, tt.usernm, tt.custgbn, tt.itemcd, kk.itemnm
         order by tt.deptnm, tt.usernm
+    </select>
+
+    <!-- 🚀 HSAA410S 전용 유치경로별 현황 (독립형 기간/부서/유치경로 집계 쿼리) -->
+    <select id="selectRouteStatus" resultType="com.crmbank.erp.hsaa.dto.Hsaa410sDto">
+        SELECT
+            tt.deptcd,
+            IFNULL(tt.deptnm, '기타부서') as deptnm,
+            tt.userid,
+            IFNULL(tt.usernm, '담당자미정') as usernm,
+            tt.rtncd,
+            IFNULL(k.cdnm, IFNULL(tt.rtncd, '기타경로')) as rtnnm,
+            SUM(tt.tot_cnt) as totcnt,
+            SUM(tt.s100) as s100,
+            SUM(tt.s200) as s200,
+            SUM(tt.s300) as s300,
+            SUM(tt.s400) as s400,
+            SUM(tt.s900) as s900,
+            SUM(tt.s910) as s910,
+            SUM(tt.s920) as s920
+        FROM (
+            SELECT
+                IFNULL(b.deptcd, IFNULL(a.deptcd, '00000')) as deptcd,
+                c.deptnm,
+                a.userid,
+                b.usernm,
+                IFNULL(NULLIF(a.rtncd, ''), IFNULL(NULLIF(a.trancd, ''), '010')) as rtncd,
+                1 as tot_cnt,
+                CASE WHEN a.state = '100' THEN 1 ELSE 0 END as s100,
+                CASE WHEN a.state = '200' THEN 1 ELSE 0 END as s200,
+                CASE WHEN a.state = '300' THEN 1 ELSE 0 END as s300,
+                CASE WHEN a.state = '400' THEN 1 ELSE 0 END as s400,
+                CASE WHEN a.state = '900' THEN 1 ELSE 0 END as s900,
+                CASE WHEN a.state IN ('910', '930') THEN 1 ELSE 0 END as s910,
+                CASE WHEN a.state = '920' THEN 1 ELSE 0 END as s920
+            FROM hsaa200t_tbl a
+            LEFT OUTER JOIN haba920t_tbl b ON a.cmpycd = b.cmpycd AND a.userid = b.userid
+            LEFT OUTER JOIN haba120t_tbl c ON b.cmpycd = c.cmpycd AND b.deptcd = c.deptcd
+            WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+              AND (
+                  REPLACE(REPLACE(LEFT(IFNULL(IFNULL(a.addtime, a.realdt), ''), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '')
+               OR #{sdate} IS NULL OR #{sdate} = ''
+              )
+              <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+              AND (
+                  b.deptcd = #{deptcd}
+               OR b.deptcd IN (SELECT deptcd FROM haba120t_tbl WHERE UPPER(cmpycd) = UPPER(#{cmpycd}) AND updept = #{deptcd})
+              )
+              </if>
+        ) tt
+        LEFT OUTER JOIN hsba900t_tbl k ON tt.rtncd = k.code AND k.cdgbn = '695' AND UPPER(k.cmpycd) = UPPER(#{cmpycd})
+        GROUP BY tt.deptcd, tt.deptnm, tt.userid, tt.usernm, tt.rtncd, k.cdnm
+        ORDER BY tt.deptnm, tt.usernm, tt.rtncd
     </select>
 
     <!-- HSAA370S 성공실패원인분석 (사용자 마스터 haba920t_tbl.deptcd 명시 참조) -->
@@ -436,7 +475,8 @@
         left outer join (
             select cmpycd, custcd, salesid, state, max(foredelivdt) as foredelivdt
             from hsaa310t_tbl
-            where state in ('400')
+            where state in ('400'):q
+
             group by cmpycd, custcd, salesid, state
         ) f on a.cmpycd = f.cmpycd and a.custcd = f.custcd and a.salesid = f.salesid
         where a.cmpycd = #{cmpycd}
@@ -490,110 +530,142 @@
         order by c.deptnm, b.usernm
     </select>
 
-    <!-- HSAA200S 영업종합현황 (Dashboard) -->
+    <!-- HSAA200S 영업종합현황 (Dashboard - Gubun 대문자 표준화 & 날짜 포맷 호환 & 중요도 기본값 보완) -->
     <select id="selectDashboardStats" resultType="com.crmbank.erp.hsaa.dto.HsaaStatDto">
         /* G0: 영업단계별 보유건수 */
-        select 'g0' as gubun, state as code, '000' as code1, '000' as code2, cast(count(*) as decimal(18,2)) as val
+        select 'G0' as gubun, state as code, '000' as code1, '000' as code2, cast(count(*) as decimal(18,2)) as val
         from hsaa200t_tbl
         where cmpycd = #{cmpycd} and state between '100' and '500'
         <if test="userid != null and userid != '' and userid != '000'"> and userid = #{userid} </if>
-        and left(addtime, 6) &lt;= #{yymm}
+        and (LEFT(REPLACE(REPLACE(IFNULL(addtime, ''), '-', ''), '.', ''), 6) &lt;= REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '')
         group by state
 
         UNION ALL
         /* G9: 당월 영업단계 발생건수 */
-        select 'g9' as gubun, a.state as code, '000' as code1, '000' as code2, cast(count(*) as decimal(18,2)) as val
+        select 'G9' as gubun, a.state as code, '000' as code1, '000' as code2, cast(count(*) as decimal(18,2)) as val
         from hsaa310t_tbl a join hsaa200t_tbl b on a.cmpycd = b.cmpycd and a.custcd = b.custcd and a.salesid = b.salesid
-        where a.cmpycd = #{cmpycd} and a.state between '100' and '400' and left(a.chngdt, 6) = #{yymm}
+        where a.cmpycd = #{cmpycd} and a.state between '100' and '400'
+          and (LEFT(REPLACE(REPLACE(IFNULL(a.chngdt, a.addtime), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '')
         <if test="userid != null and userid != '' and userid != '000'"> and b.userid = #{userid} </if>
         group by a.state
 
         UNION ALL
         /* G1: 영업단계별/중요도별 건수 */
-        select 'g1' as gubun, state as code, import as code1, '000' as code2, cast(count(*) as decimal(18,2)) as val
+        select 'G1' as gubun, state as code, IFNULL(NULLIF(import, ''), '200') as code1, '000' as code2, cast(count(*) as decimal(18,2)) as val
         from hsaa200t_tbl
         where cmpycd = #{cmpycd} and state between '100' and '500'
         <if test="userid != null and userid != '' and userid != '000'"> and userid = #{userid} </if>
-        and left(addtime, 6) &lt;= #{yymm}
-        group by state, import
+        and (LEFT(REPLACE(REPLACE(IFNULL(addtime, ''), '-', ''), '.', ''), 6) &lt;= REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '')
+        group by state, IFNULL(NULLIF(import, ''), '200')
 
         UNION ALL
-        /* G2: 단계변동무 (day1일 이상) */
-        select 'g2' as gubun, a.state as code, a.import as code1, 'equ' as code2, cast(count(*) as decimal(18,2)) as val
-        from hsaa200t_tbl a join (
+        /* G2: 단계변동무 (day1일 이상 최근 변동 없음) */
+        select 'G2' as gubun, a.state as code, IFNULL(NULLIF(a.import, ''), '200') as code1, 'equ' as code2, cast(count(*) as decimal(18,2)) as val
+        from hsaa200t_tbl a left outer join (
             select cmpycd, custcd, salesid, max(chngdt) as chngdt from hsaa310t_tbl group by cmpycd, custcd, salesid
         ) b on a.cmpycd = b.cmpycd and a.custcd = b.custcd and a.salesid = b.salesid
         where a.cmpycd = #{cmpycd} and a.state between '100' and '400'
-        <if test="userid != null and userid != '' and userid != '000'"> AND A.USERID = #{userid} </if>
-        and b.chngdt &lt; date_format(date_sub(now(), interval cast(ifnull(#{day1}, '30') as signed) DAY), '%Y%m%d')
-        group by a.state, a.import
+        <if test="userid != null and userid != '' and userid != '000'"> and a.userid = #{userid} </if>
+        and (
+            b.chngdt &lt; date_format(date_sub(now(), interval cast(ifnull(#{day1}, '30') as signed) DAY), '%Y%m%d')
+         or (b.chngdt is null and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') &lt; date_format(date_sub(now(), interval cast(ifnull(#{day1}, '30') as signed) DAY), '%Y%m%d'))
+        )
+        group by a.state, IFNULL(NULLIF(a.import, ''), '200')
 
         UNION ALL
-        /* G3: 고객접촉무 (day2일 이상) */
-        select 'g3' as gubun, a.state as code, a.import as code1, 'equ' as code2, cast(count(*) as decimal(18,2)) as val
-        from hsaa200t_tbl a join (
+        /* G3: 고객접촉무 (day2일 이상 최근 접촉 없음) */
+        select 'G3' as gubun, a.state as code, IFNULL(NULLIF(a.import, ''), '200') as code1, 'equ' as code2, cast(count(*) as decimal(18,2)) as val
+        from hsaa200t_tbl a left outer join (
             select cmpycd, custcd, salesid, max(contdt) as contdt from hsaa300t_tbl group by cmpycd, custcd, salesid
         ) b on a.cmpycd = b.cmpycd and a.custcd = b.custcd and a.salesid = b.salesid
         where a.cmpycd = #{cmpycd} and a.state between '100' and '400'
-        <if test="userid != null and userid != '' and userid != '000'"> AND A.USERID = #{userid} </if>
-        and b.contdt &lt; date_format(date_sub(now(), interval cast(ifnull(#{day2}, '30') AS SIGNED) DAY), '%Y%m%d')
-        group by a.state, a.import
+        <if test="userid != null and userid != '' and userid != '000'"> and a.userid = #{userid} </if>
+        and (
+            b.contdt &lt; date_format(date_sub(now(), interval cast(ifnull(#{day2}, '30') AS SIGNED) DAY), '%Y%m%d')
+         or (b.contdt is null and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') &lt; date_format(date_sub(now(), interval cast(ifnull(#{day2}, '30') AS SIGNED) DAY), '%Y%m%d'))
+        )
+        group by a.state, IFNULL(NULLIF(a.import, ''), '200')
 
         UNION ALL
         /* G4: 성공/실패/보류/포기 */
         SELECT gubun, code, code1, code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val
         FROM (
             SELECT 'G4' AS gubun, STATE AS code,
-                   case when state='920' and left(ifnull(holdondt,''), 6) &lt;= #{yymm} THEN '100' ELSE '000' END AS code1,
+                   case when state='920' and LEFT(REPLACE(REPLACE(IFNULL(holdondt, ''), '-', ''), '.', ''), 6) &lt;= REPLACE(#{yymm}, '-', '') THEN '100' ELSE '000' END AS code1,
                    '000' AS code2
             from hsaa200t_tbl
             where cmpycd = #{cmpycd}
             <if test="userid != null and userid != '' and userid != '000'"> and userid = #{userid} </if>
             AND (
-                (state='900' and left(realdt, 6) = #{yymm}) or
-                (state in ('910','930') and left(faildt, 6) = #{yymm}) or
-                (state='920' and left(addtime, 6) &lt;= #{yymm})
+                (state='900' and LEFT(REPLACE(REPLACE(IFNULL(realdt, addtime), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '')) or
+                (state in ('910','930') and LEFT(REPLACE(REPLACE(IFNULL(faildt, addtime), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '')) or
+                (state='920' and LEFT(REPLACE(REPLACE(IFNULL(addtime, ''), '-', ''), '.', ''), 6) &lt;= REPLACE(#{yymm}, '-', ''))
             )
         ) T
         group by gubun, code, code1, code2
 
         UNION ALL
-        /* G5: 계약/방문/선정 실적 */
-        SELECT 'G5' AS gubun, '100' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE='900' AND LEFT(REALDT, 6) = #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        /* G5: 계약/방문/선정 실적 및 목표 (당월 및 년간 YTD) */
+        SELECT 'G5' AS gubun, '100' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE='900' AND (LEFT(REPLACE(REPLACE(IFNULL(REALDT, ADDTIME), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        SELECT 'G5' AS gubun, '200' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA300T_TBL WHERE CMPYCD=#{cmpycd} AND CHANNEL='010' AND LEFT(CONTDT, 6) = #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        SELECT 'G5' AS gubun, '200' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA300T_TBL WHERE CMPYCD=#{cmpycd} AND (LEFT(REPLACE(REPLACE(IFNULL(CONTDT, ADDTIME), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        SELECT 'G5' AS gubun, '600' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND LEFT(ADDTIME, 6) = #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        SELECT 'G5' AS gubun, '600' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND (LEFT(REPLACE(REPLACE(IFNULL(ADDTIME, ''), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        /* G5: 목표 */
-        SELECT 'G5' AS gubun, '300' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(contact_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND YYMM=#{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        /* G5: 년간 YTD 방문/선정 실적 */
+        SELECT 'G5' AS gubun, '210' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA300T_TBL WHERE CMPYCD=#{cmpycd} AND (LEFT(REPLACE(REPLACE(IFNULL(CONTDT, ADDTIME), '-', ''), '.', ''), 4) = LEFT(REPLACE(#{yymm}, '-', ''), 4) OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        SELECT 'G5' AS gubun, '400' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(consult_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND YYMM=#{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        SELECT 'G5' AS gubun, '610' AS code, '000' AS code1, '000' AS code2, CAST(COUNT(*) AS DECIMAL(18,2)) AS val FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND (LEFT(REPLACE(REPLACE(IFNULL(ADDTIME, ''), '-', ''), '.', ''), 4) = LEFT(REPLACE(#{yymm}, '-', ''), 4) OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        SELECT 'G5' AS gubun, '500' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(salesid_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND YYMM=#{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        /* G5: 당월 목표 */
+        SELECT 'G5' AS gubun, '300' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(contact_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND (YYMM=REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        UNION ALL
+        SELECT 'G5' AS gubun, '400' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(consult_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND (YYMM=REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        UNION ALL
+        SELECT 'G5' AS gubun, '500' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(salesid_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND (YYMM=REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        UNION ALL
+        /* G5: 년간 YTD 목표 */
+        SELECT 'G5' AS gubun, '410' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(consult_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND (LEFT(YYMM, 4)=LEFT(REPLACE(#{yymm}, '-', ''), 4) OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        UNION ALL
+        SELECT 'G5' AS gubun, '510' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(salesid_cnt), 0) AS DECIMAL(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND (LEFT(YYMM, 4)=LEFT(REPLACE(#{yymm}, '-', ''), 4) OR #{yymm} IS NULL OR #{yymm} = '') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
 
         UNION ALL
-        /* G6: 수주예상/실적/매출목표 */
-        SELECT 'G6' AS gubun, '100' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(foreamt * succrate/100.0), 0) AS DECIMAL(18,2)) FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE IN ('400','500') AND LEFT(FOREDT, 6) = #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        /* G6: 수주예상/실적/매출목표 (천원 단위 환산 / 1000.0) */
+        SELECT 'G6' AS gubun, '100' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(foreamt * succrate/100.0) / 1000.0, 0) AS DECIMAL(18,0)) FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE IN ('400','500') AND LEFT(FOREDT, 6) = #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        SELECT 'G6' AS gubun, '200' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(realamt), 0) as decimal(18,2)) FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE='900' AND LEFT(REALDT, 6) = #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        SELECT 'G6' AS gubun, '200' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(realamt) / 1000.0, 0) as decimal(18,0)) FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE='900' AND LEFT(REALDT, 6) = #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        SELECT 'G6' AS gubun, '300' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(plan_amt), 0) as decimal(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND YYMM=#{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        SELECT 'G6' AS gubun, '300' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(plan_amt) / 1000.0, 0) as decimal(18,0)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND YYMM=#{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
 
         UNION ALL
-        /* G7: 누계매출목표/누계수주실적 */
+        /* G7: 누계매출목표/누계수주실적 (천원 단위 환산 / 1000.0) */
         SELECT 'G7' AS gubun, '200' AS code, '000' AS code1, '000' AS code2,
-        cast(ifnull(sum(plan_amt), 0) as decimal(18,2)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND LEFT(YYMM, 4) = LEFT(#{yymm}, 4) AND YYMM &lt;= #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        cast(ifnull(sum(plan_amt) / 1000.0, 0) as decimal(18,0)) FROM HSAA600T_TBL WHERE CMPYCD=#{cmpycd} AND LEFT(YYMM, 4) = LEFT(#{yymm}, 4) AND YYMM &lt;= #{yymm} <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
         UNION ALL
-        SELECT 'G7' AS gubun, '300' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(realamt), 0) as decimal(18,2)) FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE='900' AND LEFT(REALDT, 4) = LEFT(#{yymm}, 4) AND REALDT &lt;= CONCAT(#{yymm}, '31') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
+        SELECT 'G7' AS gubun, '300' AS code, '000' AS code1, '000' AS code2, cast(ifnull(sum(realamt) / 1000.0, 0) as decimal(18,0)) FROM HSAA200T_TBL WHERE CMPYCD=#{cmpycd} AND STATE='900' AND LEFT(REALDT, 4) = LEFT(#{yymm}, 4) AND REALDT &lt;= CONCAT(#{yymm}, '31') <if test="userid != null and userid != '' and userid != '000'"> AND USERID = #{userid} </if>
 
         UNION ALL
-        /* G10: 유치경로별 현황 */
-        SELECT 'G10' AS gubun, RTNCD AS code, STATE AS code1, '000' AS code2, cast(count(*) as decimal(18,2)) AS val
-        FROM HSAA200T_TBL
-        where cmpycd = #{cmpycd}
-          and left(addtime, 6) = #{yymm}
-        group by rtncd, state
+        /* G10: 유치경로별 현황 (날짜/부서/유치경로 포맷 완전 보완) */
+        SELECT 'G10' AS gubun,
+               IFNULL(NULLIF(a.rtncd, ''), IFNULL(NULLIF(a.trancd, ''), '010')) AS code,
+               a.state AS code1,
+               '000' AS code2,
+               CAST(COUNT(*) AS DECIMAL(18,2)) AS val
+        FROM hsaa200t_tbl a
+        LEFT OUTER JOIN haba920t_tbl b ON a.cmpycd = b.cmpycd AND a.userid = b.userid
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          AND (
+              LEFT(REPLACE(REPLACE(REPLACE(IFNULL(IFNULL(a.addtime, a.realdt), ''), '-', ''), '.', ''), ' ', ''), 6) = REPLACE(#{yymm}, '-', '')
+           OR #{yymm} IS NULL OR #{yymm} = '' OR #{yymm} = '000000'
+          )
+          <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
+          AND (
+              a.deptcd = #{deptcd}
+           OR b.deptcd = #{deptcd}
+           OR b.deptcd IN (SELECT deptcd FROM haba120t_tbl WHERE UPPER(cmpycd) = UPPER(#{cmpycd}) AND udept = #{deptcd})
+          )
+          </if>
+        GROUP BY IFNULL(NULLIF(a.rtncd, ''), IFNULL(NULLIF(a.trancd, ''), '010')), a.state
 
         UNION ALL
         /* G320: 영업상담 실적 (월간) */
@@ -616,37 +688,64 @@
         left outer join haba120t_tbl d on a.cmpycd = d.cmpycd and a.deptcd = d.deptcd
         left outer join hsba900t_tbl e on a.cmpycd = e.cmpycd and e.cdgbn = '700' and a.state = e.code
         <where>
-            a.cmpycd = #{cmpycd}
+            UPPER(a.cmpycd) = UPPER(#{cmpycd})
             <if test="userid != null and userid != '' and userid != '000'"> and a.userid = #{userid} </if>
 
-            <if test="gubun == 'G0'"> and a.state = #{code} and left(a.addtime, 6) &lt;= #{yymm} </if>
-            <if test="gubun == 'G9'"> and left(a.chngdt, 6) = #{yymm} and a.state = #{code} </if>
-            <if test="gubun == 'G1'"> and a.state = #{code} and a.import = #{code1} and left(a.addtime, 6) &lt;= #{yymm} </if>
+            /* 🚀 HSAA200S (gubun == '200') 및 G0~G9 상세 드릴다운 연동 (날짜 포맷 완벽 호환) */
+            <if test="gubun == '200' or gubun == 'G0' or gubun == 'G1' or gubun == 'G2' or gubun == 'G3' or gubun == 'G4'">
+                <!-- 1. 영업 단계(code) 조건: ALL 클릭 시 활성 단계(100~400)만 집계 -->
+                <if test="code == 'ALL'">
+                    and a.state between '100' and '400'
+                </if>
+                <if test="code != null and code != '' and code != 'ALL'">
+                    <if test="code == '910' or code == '930'"> and a.state in ('910', '930') </if>
+                    <if test="code != '910' and code != '930'"> and a.state = #{code} </if>
+                </if>
 
-            <if test="gubun == 'G2'">
-                and a.state = #{code} and a.import = #{code1}
-                and exists (
-                    select 1 from hsaa310t_tbl x
-                    where x.cmpycd=a.cmpycd and x.custcd=a.custcd and x.salesid=a.salesid
-                    having max(x.chngdt) &lt; date_format(date_sub(now(), interval cast(ifnull(#{day1}, '30') as signed) day), '%Y%m%d')
-                )
-            </if>
+                <!-- 2. 중요도 및 세부 구분(code1) 조건 -->
+                <if test="code1 == 'IMP_A' or code1 == '100'"> and (a.import = '100' or a.import = '상') </if>
+                <if test="code1 == 'IMP_B' or code1 == '200'"> and (a.import = '200' or a.import = '중' or a.import is null or a.import = '') </if>
+                <if test="code1 == 'IMP_C' or code1 == '300'"> and (a.import = '300' or a.import = '하') </if>
 
-            <if test="gubun == 'G3'">
-                and a.state = #{code} and a.import = #{code1}
-                and exists (
-                    select 1 from hsaa300t_tbl x
-                    where x.cmpycd=a.cmpycd and x.custcd=a.custcd and x.salesid=a.salesid
-                    having max(x.contdt) &lt; date_format(date_sub(now(), interval cast(ifnull(#{day2}, '30') as signed) day), '%Y%m%d')
-                )
-            </if>
+                <!-- 3. 단계변동무 (30일 이상 최근 단계 변동 없음) -->
+                <if test="code1 == 'NOCHG' or code1 == 'NOCHG_A' or code1 == 'NOCHG_B' or code1 == 'NOCHG_C'">
+                    and a.state between '100' and '400'
+                    <if test="code1 == 'NOCHG_A'"> and (a.import = '100' or a.import = '상') </if>
+                    <if test="code1 == 'NOCHG_B'"> and (a.import = '200' or a.import = '중' or a.import is null or a.import = '') </if>
+                    <if test="code1 == 'NOCHG_C'"> and (a.import = '300' or a.import = '하') </if>
+                    and not exists (
+                        select 1 from hsaa310t_tbl x
+                        where x.cmpycd=a.cmpycd and x.custcd=a.custcd and x.salesid=a.salesid
+                          and x.chngdt >= date_format(date_sub(now(), interval cast(ifnull(#{day1}, '30') as signed) day), '%Y%m%d')
+                    )
+                    and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') &lt; date_format(date_sub(now(), interval cast(ifnull(#{day1}, '30') as signed) day), '%Y%m%d')
+                </if>
 
-            <if test="gubun == 'G4'">
-                <if test="code == '900'"> and a.state = '900' and left(a.realdt, 6) = #{yymm} </if>
-                <if test="code == '910' or code == '930'"> and a.state = #{code} and left(a.faildt, 6) = #{yymm} </if>
-                <if test="code == '920'">
-                    and a.state = '920' and left(a.addtime, 6) &lt;= #{yymm}
-                    <if test="code1 == '100'"> and left(a.holdondt, 6) &lt;= #{yymm} </if>
+                <!-- 4. 고객접촉무 (30일 이상 최근 접촉 없음) -->
+                <if test="code1 == 'NOCNT' or code1 == 'NOCNT_A' or code1 == 'NOCNT_B' or code1 == 'NOCNT_C'">
+                    and a.state between '100' and '400'
+                    <if test="code1 == 'NOCNT_A'"> and (a.import = '100' or a.import = '상') </if>
+                    <if test="code1 == 'NOCNT_B'"> and (a.import = '200' or a.import = '중' or a.import is null or a.import = '') </if>
+                    <if test="code1 == 'NOCNT_C'"> and (a.import = '300' or a.import = '하') </if>
+                    and not exists (
+                        select 1 from hsaa300t_tbl x
+                        where x.cmpycd=a.cmpycd and x.custcd=a.custcd and x.salesid=a.salesid
+                          and x.contdt >= date_format(date_sub(now(), interval cast(ifnull(#{day2}, '30') as signed) day), '%Y%m%d')
+                    )
+                    and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') &lt; date_format(date_sub(now(), interval cast(ifnull(#{day2}, '30') as signed) day), '%Y%m%d')
+                </if>
+
+                <!-- 5. 당월발생 (NEW) 및 보유건수 (TOTAL) -->
+                <if test="code1 == 'NEW'">
+                    and (LEFT(REPLACE(REPLACE(IFNULL(a.addtime, ''), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '')
+                </if>
+                <if test="code1 == 'TOTAL'">
+                    and (LEFT(REPLACE(REPLACE(IFNULL(a.addtime, ''), '-', ''), '.', ''), 6) &lt;= REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '')
+                </if>
+                <if test="code1 == 'RESULT'">
+                    <if test="code == '900'"> and (LEFT(REPLACE(REPLACE(IFNULL(a.realdt, a.addtime), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') </if>
+                    <if test="code == '910' or code == '930'"> and (LEFT(REPLACE(REPLACE(IFNULL(a.faildt, a.addtime), '-', ''), '.', ''), 6) = REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') </if>
+                    <if test="code == '920'"> and (LEFT(REPLACE(REPLACE(IFNULL(a.addtime, ''), '-', ''), '.', ''), 6) &lt;= REPLACE(#{yymm}, '-', '') OR #{yymm} IS NULL OR #{yymm} = '') </if>
                 </if>
             </if>
 
@@ -753,6 +852,17 @@
                 </if>
             </if>
 
+            <if test="gubun == '410'">
+                and (a.rtncd = #{code} or a.trancd = #{code} or #{code} = '' or #{code} = 'ALL')
+                <if test="code1 != null and code1 != '' and code1 != 'ALL'">
+                    <if test="code1 == 'FAIL'"> and a.state in ('910', '930') </if>
+                    <if test="code1 != 'FAIL'"> and a.state = #{code1} </if>
+                </if>
+                <if test="sdate != null and sdate != '' and edate != null and edate != ''">
+                    and (REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') BETWEEN REPLACE(#{sdate}, '-', '') AND REPLACE(#{edate}, '-', '') OR #{sdate} IS NULL OR #{sdate} = '')
+                </if>
+            </if>
+
             <if test="gubun == 'K7'">
                 <if test="code == '000'"> and left(a.addtime, 10) between #{sdate} and #{edate} </if>
                 <if test="code == '100' or code == '200' or code == '300' or code == '400'"> and a.state = #{code} </if>
@@ -788,18 +898,29 @@
         order by a.salesid desc
     </select>
 
+    <!-- 🚀 영업건 상세 마스터 조회 (진행상태 statenm, 유치경로 rtnnm, 중요도 importranknm 전사 공통 바인딩) -->
     <select id="selectSalesMaster" resultType="com.crmbank.erp.hsaa.dto.Hsaa200tDto">
         select a.cmpycd, a.salesid, a.salestitle, a.state, a.addtime, a.custcd, a.userid, a.deptcd,
                a.foreamt, a.realamt, a.foredt, a.succrate, a.rtncd, a.usecd, a.foredelivdt, a.conditions,
                a.lastmtdt, a.realdt, a.faildt, a.holdondt, a.wincd, a.failcd, a.holdcd, a.sales_remark as salesremark, a.choice, a.import as importrank, a.svc_no as svcno,
                a.trancd, a.postno, a.address, a.d_address,
                b.custnm, b.bossnm, b.telno, b.faxno,
-               c.usernm, d.deptnm
+               c.usernm, d.deptnm,
+               IFNULL(e.cdnm, a.state) as statenm,
+               IFNULL(k.cdnm, IFNULL(a.rtncd, IFNULL(a.trancd, '전화/고객문의'))) as rtnnm,
+               CASE
+                   WHEN a.import = '100' OR a.import = '상' THEN '상'
+                   WHEN a.import = '200' OR a.import = '중' THEN '중'
+                   WHEN a.import = '300' OR a.import = '하' THEN '하'
+                   ELSE IFNULL(a.import, '중')
+               END as importranknm
         from hsaa200t_tbl a
         left outer join haba020t_tbl b on a.cmpycd = b.cmpycd and a.custcd = b.custcd
         left outer join haba920t_tbl c on a.cmpycd = c.cmpycd and a.userid = c.userid
         left outer join haba120t_tbl d on a.cmpycd = d.cmpycd and a.deptcd = d.deptcd
-        where a.cmpycd = #{cmpycd} and a.salesid = #{salesid}
+        left outer join hsba900t_tbl e on UPPER(a.cmpycd) = UPPER(e.cmpycd) and e.cdgbn = '700' and a.state = e.code
+        left outer join hsba900t_tbl k on UPPER(a.cmpycd) = UPPER(k.cmpycd) and k.cdgbn = '695' and IFNULL(NULLIF(a.rtncd, ''), IFNULL(NULLIF(a.trancd, ''), '010')) = k.code
+        where UPPER(a.cmpycd) = UPPER(#{cmpycd}) and a.salesid = #{salesid}
     </select>
 
     <select id="generateSalesId" resultType="string">

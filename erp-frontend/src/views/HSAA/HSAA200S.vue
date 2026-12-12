@@ -62,46 +62,67 @@
 		<!-- 📊 3. 메인 대시보드 콘텐츠 (영역 압축) -->
 		<div class="overflow-auto p-2 pb-0 bg-light scrollbar-sm d-flex flex-column gap-1 flex-shrink-0" style="max-height: 48%;">
 
-			<!-- (A) 상단 KPI 압축 섹션 -->
+			<!-- (A) 상단 KPI 4종 달성률 섹션 (당월, 년간, 당월방문/선정, 년간방문/선정) -->
 			<div class="row g-1 flex-shrink-0">
+				<!-- 1. 당월실적 (목표대비 달성률) -->
 				<div class="col-md-3">
 					<div class="kpi-mini-card bg-primary text-white shadow-sm rounded d-flex align-items-center px-3 py-2">
-            <div class="me-3"><i class="bi bi-bullseye fs-4 opacity-50"></i></div>
-						<div class="flex-grow-1">
-              <div class="x-small fw-bold opacity-75">당월 목표 실적</div>
-              <div class="h6 mb-0 fw-bolder">{{ formatMoney(summary.monthlygoal) }}</div>
-            </div>
-            <div class="text-end ms-2">
-              <div class="badge bg-white text-primary x-small fw-bolder">{{ summary.monthlyrate }}%</div>
-            </div>
+						<div class="me-2"><i class="bi bi-calendar-check fs-4 opacity-75"></i></div>
+						<div class="flex-grow-1 overflow-hidden">
+							<div class="x-small fw-bold opacity-90">당월실적 (실적/목표) <span class="badge bg-white text-primary extra-small px-1">천원</span></div>
+							<div class="small mb-0 fw-bolder text-truncate">{{ formatMoney(summary.monthlyactual) }} / {{ formatMoney(summary.monthlygoal) }}</div>
+						</div>
+						<div class="text-end ms-1">
+							<div class="badge bg-white text-primary extra-small fw-bolder">{{ getRate(summary.monthlyactual, summary.monthlygoal) }}%</div>
+						</div>
 					</div>
 				</div>
+
+				<!-- 2. 년간실적 (목표대비 달성률) -->
+				<div class="col-md-3">
+					<div class="kpi-mini-card bg-success text-white shadow-sm rounded d-flex align-items-center px-3 py-2">
+						<div class="me-2"><i class="bi bi-graph-up-arrow fs-4 opacity-75"></i></div>
+						<div class="flex-grow-1 overflow-hidden">
+							<div class="x-small fw-bold opacity-90">년간실적 (누적/목표) <span class="badge bg-white text-success extra-small px-1">천원</span></div>
+							<div class="small mb-0 fw-bolder text-truncate">{{ formatMoney(summary.yearlyactual) }} / {{ formatMoney(summary.yearlygoal) }}</div>
+						</div>
+						<div class="text-end ms-1">
+							<div class="badge bg-white text-success extra-small fw-bolder">{{ getRate(summary.yearlyactual, summary.yearlygoal) }}%</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- 3. 당월 방문/선정 실적 (목표대비 달성률) -->
 				<div class="col-md-3">
 					<div class="kpi-mini-card bg-info text-white shadow-sm rounded d-flex align-items-center px-3 py-2">
-            <div class="me-3"><i class="bi bi-check2-circle fs-4 opacity-50"></i></div>
-						<div class="flex-grow-1">
-              <div class="x-small fw-bold opacity-75">당월 실제 수주</div>
-              <div class="h6 mb-0 fw-bolder">{{ formatMoney(summary.monthlyactual) }}</div>
-            </div>
+						<div class="me-2"><i class="bi bi-signpost-split fs-4 opacity-75"></i></div>
+						<div class="flex-grow-1 overflow-hidden" style="font-size: 11px;">
+							<div class="d-flex justify-content-between align-items-center mb-1">
+								<span class="opacity-90">당월방문</span>
+								<span class="fw-bold ms-1">{{ summary.visitcnt || 0 }}/{{ summary.visitgoal || 0 }}건 <span class="badge bg-white text-info ms-1">{{ getRate(summary.visitcnt, summary.visitgoal) }}%</span></span>
+							</div>
+							<div class="d-flex justify-content-between align-items-center">
+								<span class="opacity-90">당월선정</span>
+								<span class="fw-bold ms-1">{{ summary.selectioncnt || 0 }}/{{ summary.selectiongoal || 0 }}건 <span class="badge bg-white text-info ms-1">{{ getRate(summary.selectioncnt, summary.selectiongoal) }}%</span></span>
+							</div>
+						</div>
 					</div>
 				</div>
-				<div class="col-md-3">
-					<div class="kpi-mini-card bg-warning text-dark shadow-sm rounded d-flex align-items-center px-3 py-2 border border-warning">
-            <div class="me-3"><i class="bi bi-graph-up fs-4 opacity-50"></i></div>
-						<div class="flex-grow-1">
-              <div class="x-small fw-bold text-muted">년간 누계 목표</div>
-              <div class="h6 mb-0 fw-bolder">{{ formatMoney(summary.yearlygoal) }}</div>
-            </div>
-					</div>
-				</div>
+
+				<!-- 4. 년간 방문/선정 실적 (목표대비 달성률) -->
 				<div class="col-md-3">
 					<div class="kpi-mini-card bg-dark text-white shadow-sm rounded d-flex align-items-center px-3 py-2">
-            <div class="me-3"><i class="bi bi-lightning-charge fs-4 opacity-50"></i></div>
-						<div class="d-flex gap-3">
-              <div><div class="x-small opacity-75">방문</div><div class="fw-bolder">{{ summary.visitcnt }}</div></div>
-              <div class="border-start border-secondary opacity-50 mx-1"></div>
-              <div><div class="x-small opacity-75">선정</div><div class="fw-bolder">{{ summary.selectioncnt }}</div></div>
-            </div>
+						<div class="me-2"><i class="bi bi-calendar-range fs-4 opacity-75"></i></div>
+						<div class="flex-grow-1 overflow-hidden" style="font-size: 11px;">
+							<div class="d-flex justify-content-between align-items-center mb-1">
+								<span class="opacity-75">년간방문</span>
+								<span class="fw-bold ms-1">{{ summary.yearlyvisitcnt || summary.visitcnt || 0 }}/{{ summary.yearlyvisitgoal || summary.visitgoal || 0 }}건 <span class="badge bg-white text-dark ms-1">{{ getRate(summary.yearlyvisitcnt || summary.visitcnt, summary.yearlyvisitgoal || summary.visitgoal) }}%</span></span>
+							</div>
+							<div class="d-flex justify-content-between align-items-center">
+								<span class="opacity-75">년간선정</span>
+								<span class="fw-bold ms-1">{{ summary.yearlyselectioncnt || summary.selectioncnt || 0 }}/{{ summary.yearlyselectiongoal || summary.selectiongoal || 0 }}건 <span class="badge bg-white text-dark ms-1">{{ getRate(summary.yearlyselectioncnt || summary.selectioncnt, summary.yearlyselectiongoal || summary.selectiongoal) }}%</span></span>
+							</div>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -138,21 +159,40 @@
 								<td class="bg-light text-start ps-3">{{ row.stagenm }}</td>
 								<td class="text-primary clickable" @click="drillDown(row.stage, 'NEW')">{{ row.monthlynew }}</td>
 								<td class="clickable fw-bolder text-dark" @click="drillDown(row.stage, 'TOTAL')">{{ row.totalholding }}</td>
-								<!-- 중요도별 -->
-								<td class="text-danger">{{ row.impa }}</td><td>{{ row.impb }}</td><td class="text-success">{{ row.impc }}</td><td class="bg-light-subtle">{{ row.impsum }}</td>
-								<!-- 단계변동무 -->
-								<td>{{ row.nochga }}</td><td>{{ row.nochgb }}</td><td>{{ row.nochgc }}</td><td class="bg-light-subtle">{{ row.nochgsum }}</td>
-								<!-- 고객접촉무 -->
-								<td>{{ row.nocnta }}</td><td>{{ row.nocntb }}</td><td>{{ row.nocntc }}</td><td class="bg-light-subtle">{{ row.nocntsum }}</td>
+								<!-- 🚀 중요도별 클릭 상세 조회 -->
+								<td class="text-danger clickable" @click="drillDown(row.stage, 'IMP_A')">{{ row.impa }}</td>
+								<td class="clickable" @click="drillDown(row.stage, 'IMP_B')">{{ row.impb }}</td>
+								<td class="text-success clickable" @click="drillDown(row.stage, 'IMP_C')">{{ row.impc }}</td>
+								<td class="bg-light-subtle clickable" @click="drillDown(row.stage, 'TOTAL')">{{ row.impsum }}</td>
+								<!-- 🚀 단계변동무 클릭 상세 조회 -->
+								<td class="clickable" @click="drillDown(row.stage, 'NOCHG_A')">{{ row.nochga }}</td>
+								<td class="clickable" @click="drillDown(row.stage, 'NOCHG_B')">{{ row.nochgb }}</td>
+								<td class="clickable" @click="drillDown(row.stage, 'NOCHG_C')">{{ row.nochgc }}</td>
+								<td class="bg-light-subtle clickable" @click="drillDown(row.stage, 'NOCHG')">{{ row.nochgsum }}</td>
+								<!-- 🚀 고객접촉무 클릭 상세 조회 -->
+								<td class="clickable" @click="drillDown(row.stage, 'NOCNT_A')">{{ row.nocnta }}</td>
+								<td class="clickable" @click="drillDown(row.stage, 'NOCNT_B')">{{ row.nocntb }}</td>
+								<td class="clickable" @click="drillDown(row.stage, 'NOCNT_C')">{{ row.nocntc }}</td>
+								<td class="bg-light-subtle clickable" @click="drillDown(row.stage, 'NOCNT')">{{ row.nocntsum }}</td>
 							</tr>
 						</tbody>
 						<tfoot class="bg-secondary bg-opacity-5 x-small fw-bolder border-top-2">
 							<tr>
 								<td class="bg-white">전체 합계</td>
-								<td class="text-primary">{{ total.monthlynew }}</td><td class="text-dark">{{ total.totalholding }}</td>
-								<td class="text-danger">{{ total.impa }}</td><td>{{ total.impb }}</td><td class="text-success">{{ total.impc }}</td><td class="bg-secondary bg-opacity-10">{{ total.impsum }}</td>
-								<td>{{ total.nochga }}</td><td>{{ total.nochgb }}</td><td>{{ total.nochgc }}</td><td class="bg-secondary bg-opacity-10">{{ total.nochgsum }}</td>
-								<td>{{ total.nocnta }}</td><td>{{ total.nocntb }}</td><td>{{ total.nocntc }}</td><td class="bg-secondary bg-opacity-10">{{ total.nocntsum }}</td>
+								<td class="text-primary clickable" @click="drillDown('ALL', 'NEW')">{{ total.monthlynew }}</td>
+								<td class="text-dark clickable" @click="drillDown('ALL', 'TOTAL')">{{ total.totalholding }}</td>
+								<td class="text-danger clickable" @click="drillDown('ALL', 'IMP_A')">{{ total.impa }}</td>
+								<td class="clickable" @click="drillDown('ALL', 'IMP_B')">{{ total.impb }}</td>
+								<td class="text-success clickable" @click="drillDown('ALL', 'IMP_C')">{{ total.impc }}</td>
+								<td class="bg-secondary bg-opacity-10 clickable" @click="drillDown('ALL', 'TOTAL')">{{ total.impsum }}</td>
+								<td class="clickable" @click="drillDown('ALL', 'NOCHG_A')">{{ total.nochga }}</td>
+								<td class="clickable" @click="drillDown('ALL', 'NOCHG_B')">{{ total.nochgb }}</td>
+								<td class="clickable" @click="drillDown('ALL', 'NOCHG_C')">{{ total.nochgc }}</td>
+								<td class="bg-secondary bg-opacity-10 clickable" @click="drillDown('ALL', 'NOCHG')">{{ total.nochgsum }}</td>
+								<td class="clickable" @click="drillDown('ALL', 'NOCNT_A')">{{ total.nocnta }}</td>
+								<td class="clickable" @click="drillDown('ALL', 'NOCNT_B')">{{ total.nocntb }}</td>
+								<td class="clickable" @click="drillDown('ALL', 'NOCNT_C')">{{ total.nocntc }}</td>
+								<td class="bg-secondary bg-opacity-10 clickable" @click="drillDown('ALL', 'NOCNT')">{{ total.nocntsum }}</td>
 							</tr>
 						</tfoot>
 					</table>
@@ -220,7 +260,10 @@ const detailViewerRef = ref<any>(null)
 const summary = reactive({
 	monthlygoal: 0, monthlyactual: 0, monthlyrate: 0,
 	yearlygoal: 0, yearlyactual: 0,
-	visitcnt: 0, selectioncnt: 0
+	visitcnt: 0, visitgoal: 0,
+	selectioncnt: 0, selectiongoal: 0,
+	yearlyvisitcnt: 0, yearlyvisitgoal: 0,
+	yearlyselectioncnt: 0, yearlyselectiongoal: 0
 })
 
 const matrix = ref([
@@ -237,6 +280,14 @@ const total = reactive({
 })
 
 const results = reactive({ success: 0, fail: 0, holdover: 0, holdtotal: 0, abandon: 0 })
+
+// 🚀 달성률 계산 헬퍼 함수 (템플릿 바인딩 용)
+const getRate = (actual: any, goal: any) => {
+    const a = Number(actual) || 0;
+    const g = Number(goal) || 0;
+    if (g === 0) return a > 0 ? 100 : 0;
+    return Math.round((a / g) * 100);
+}
 
 // 📊 그리드 인스턴스
 const detailGridRef = ref(null); let detailGrid: Tabulator | null = null
@@ -257,68 +308,79 @@ const fetchData = async () => {
 				userid: filter.userid === '000' ? '' : filter.userid
 			}
 		})
-		const data: any[] = res.data || []
+		const raw = res.data?.data || res.data || []
+		const data: any[] = Array.isArray(raw) ? raw : []
 
         // 1. 초기화
-        Object.assign(summary, { monthlygoal: 0, monthlyactual: 0, monthlyrate: 0, yearlygoal: 0, yearlyactual: 0, visitcnt: 0, selectioncnt: 0 })
+        Object.assign(summary, { monthlygoal: 0, monthlyactual: 0, monthlyrate: 0, yearlygoal: 0, yearlyactual: 0, visitcnt: 0, visitgoal: 0, selectioncnt: 0, selectiongoal: 0, yearlyvisitcnt: 0, yearlyvisitgoal: 0, yearlyselectioncnt: 0, yearlyselectiongoal: 0 })
         Object.assign(results, { success: 0, fail: 0, holdover: 0, holdtotal: 0, abandon: 0 })
         matrix.value.forEach(row => {
             row.monthlynew = 0; row.totalholding = 0;
             row.impa = 0; row.impb = 0; row.impc = 0; row.impsum = 0;
             row.nochga = 0; row.nochgb = 0; row.nochgc = 0; row.nochgsum = 0;
-            row.nocnta = 0; row.nocntb = 0; row.nocntc = 0; row.nocntsum = 0;
+            row.nocnta = 0; row.nochgb = 0; row.nocntc = 0; row.nocntsum = 0;
         })
 
-		// 2. 백엔드 HsaaStatDto 파싱
+		// 2. 백엔드 HsaaStatDto 파싱 (대소문자 및 널값 완전 지원)
         data.forEach(item => {
             const val = Number(item.val) || 0
-            if (item.gubun === 'G0') {
-                const target = matrix.value.find(r => r.stage === item.code)
+            const gubun = (item.gubun || '').toUpperCase()
+            const code = (item.code || '').toString()
+            const code1 = (item.code1 || '').toString()
+
+            if (gubun === 'G0') {
+                const target = matrix.value.find(r => r.stage === code)
                 if (target) target.totalholding = val
-            } else if (item.gubun === 'G9') {
-                const target = matrix.value.find(r => r.stage === item.code)
+            } else if (gubun === 'G9') {
+                const target = matrix.value.find(r => r.stage === code)
                 if (target) target.monthlynew = val
-            } else if (item.gubun === 'G1') {
-                const target = matrix.value.find(r => r.stage === item.code)
+            } else if (gubun === 'G1') {
+                const target = matrix.value.find(r => r.stage === code)
                 if (target) {
-                    if (item.code1 === '100') target.impa = val
-                    else if (item.code1 === '200') target.impb = val
-                    else if (item.code1 === '300') target.impc = val
-                    target.impsum = target.impa + target.impb + target.impc
+                    if (code1 === '100') target.impa = val
+                    else if (code1 === '200') target.impb = val
+                    else if (code1 === '300') target.impc = val
+                    target.impsum = (target.impa || 0) + (target.impb || 0) + (target.impc || 0)
                 }
-            } else if (item.gubun === 'G2') {
-                const target = matrix.value.find(r => r.stage === item.code)
+            } else if (gubun === 'G2') {
+                const target = matrix.value.find(r => r.stage === code)
                 if (target) {
-                    if (item.code1 === '100') target.nochga = val
-                    else if (item.code1 === '200') target.nochgb = val
-                    else if (item.code1 === '300') target.nochgc = val
-                    target.nochgsum = target.nochga + target.nochgb + target.nochgc
+                    if (code1 === '100') target.nochga = val
+                    else if (code1 === '200') target.nochgb = val
+                    else if (code1 === '300') target.nochgc = val
+                    target.nochgsum = (target.nochga || 0) + (target.nochgb || 0) + (target.nochgc || 0)
                 }
-            } else if (item.gubun === 'G3') {
-                const target = matrix.value.find(r => r.stage === item.code)
+            } else if (gubun === 'G3') {
+                const target = matrix.value.find(r => r.stage === code)
                 if (target) {
-                    if (item.code1 === '100') target.nocnta = val
-                    else if (item.code1 === '200') target.nocntb = val
-                    else if (item.code1 === '300') target.nocntc = val
-                    target.nocntsum = target.nocnta + target.nocntb + target.nocntc
+                    if (code1 === '100') target.nocnta = val
+                    else if (code1 === '200') target.nocntb = val
+                    else if (code1 === '300') target.nocntc = val
+                    target.nocntsum = (target.nocnta || 0) + (target.nocntb || 0) + (target.nocntc || 0)
                 }
-            } else if (item.gubun === 'G4') {
-                if (item.code === '900') results.success = val
-                else if (item.code === '910') results.fail = val
-                else if (item.code === '930') results.abandon = val
-                else if (item.code === '920') {
+            } else if (gubun === 'G4') {
+                if (code === '900') results.success = val
+                else if (code === '910') results.fail = val
+                else if (code === '930') results.abandon = val
+                else if (code === '920') {
                     results.holdtotal += val
-                    if (item.code1 === '100') results.holdover = val
+                    if (code1 === '100') results.holdover = val
                 }
-            } else if (item.gubun === 'G5') {
-                if (item.code === '200') summary.visitcnt = val
-                else if (item.code === '600') summary.selectioncnt = val
-            } else if (item.gubun === 'G6') {
-                if (item.code === '300') summary.monthlygoal = val
-                else if (item.code === '200') summary.monthlyactual = val
-            } else if (item.gubun === 'G7') {
-                if (item.code === '200') summary.yearlygoal = val
-                else if (item.code === '300') summary.yearlyactual = val
+            } else if (gubun === 'G5') {
+                if (code === '200') summary.visitcnt = val
+                else if (code === '400') summary.visitgoal = val
+                else if (code === '600') summary.selectioncnt = val
+                else if (code === '500') summary.selectiongoal = val
+                else if (code === '210') summary.yearlyvisitcnt = val
+                else if (code === '410') summary.yearlyvisitgoal = val
+                else if (code === '610') summary.yearlyselectioncnt = val
+                else if (code === '510') summary.yearlyselectiongoal = val
+            } else if (gubun === 'G6') {
+                if (code === '300') summary.monthlygoal = val
+                else if (code === '200') summary.monthlyactual = val
+            } else if (gubun === 'G7') {
+                if (code === '200') summary.yearlygoal = val
+                else if (code === '300') summary.yearlyactual = val
             }
         })
 
@@ -350,9 +412,10 @@ const drillDown = async (stage: string, type?: string) => {
 				userid: filter.userid === '000' ? '' : filter.userid
 			}
 		})
-    const list = res.data || []
+		const raw = res.data?.data || res.data || []
+		const list = Array.isArray(raw) ? raw : []
 		detailGrid?.setData(list)
-    masterListCount.value = list.length
+		masterListCount.value = list.length
 		drillTitle.value = `상세: [단계:${stage}] [구분:${type || '결과'}]`
 	} catch (e) {
 		vAlertError('상세 조회 오류')

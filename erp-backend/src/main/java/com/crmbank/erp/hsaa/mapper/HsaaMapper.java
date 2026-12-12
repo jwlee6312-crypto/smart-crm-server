@@ -78,6 +78,9 @@ public interface HsaaMapper {
     // --- HSAA370S 성공실패원인분석 ---
     List<Hsaa370sDto> selectCauseAnalysis(@Param("cmpycd") String cmpycd, @Param("sdate") String sdate, @Param("edate") String edate, @Param("deptcd") String deptcd, @Param("item") String item);
 
+    // --- HSAA410S 유치경로별 현황 ---
+    List<com.crmbank.erp.hsaa.dto.Hsaa410sDto> selectRouteStatus(@Param("cmpycd") String cmpycd, @Param("sdate") String sdate, @Param("edate") String edate, @Param("deptcd") String deptcd);
+
     // --- HSAA340S 영업단계별 진행현황 ---
     List<Hsaa340sDto> selectStageProgressStatus(@Param("cmpycd") String cmpycd, @Param("sdate") String sdate, @Param("edate") String edate, @Param("deptcd") String deptcd);
 
@@ -85,7 +88,13 @@ public interface HsaaMapper {
     List<Hsaa310sDto> selectContractStatus(@Param("cmpycd") String cmpycd, @Param("yyyy") String yyyy, @Param("deptcd") String deptcd, @Param("item") String item);
 
     // --- HSAA200S 영업종합현황 ---
-    List<HsaaStatDto> selectDashboardStats(@Param("cmpycd") String cmpycd, @Param("yymm") String yymm, @Param("userid") String userid, @Param("day1") String day1, @Param("day2") String day2);
+    List<HsaaStatDto> selectDashboardStats(
+            @Param("cmpycd") String cmpycd,
+            @Param("yymm") String yymm,
+            @Param("userid") String userid,
+            @Param("day1") String day1,
+            @Param("day2") String day2,
+            @Param("deptcd") String deptcd);
     List<Hsaa200tDto> selectDashboardDetailList(
             @Param("cmpycd") String cmpycd, @Param("yymm") String yymm, @Param("userid") String userid, 
             @Param("gubun") String gubun, @Param("code") String code, @Param("code1") String code1, @Param("code2") String code2, 

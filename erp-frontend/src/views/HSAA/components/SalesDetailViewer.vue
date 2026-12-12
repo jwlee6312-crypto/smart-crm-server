@@ -52,15 +52,15 @@
               </tr>
               <tr>
                 <th class="bg-light">영업담당</th><td>{{ formSales.usernm }} ({{ formSales.deptnm }})</td>
-                <th class="bg-light border-start">진행상태</th><td class="text-danger fw-bold">{{ formSales.statenm }}</td>
-                <th class="bg-light border-start">중요도</th><td>{{ formSales.importranknm }}</td>
+                <th class="bg-light border-start">진행상태</th><td class="text-danger fw-bold">{{ formSales.statenm || formSales.state }}</td>
+                <th class="bg-light border-start">중요도</th><td>{{ formSales.importranknm || formSales.importrank || formSales.import || '중' }}</td>
                 <th class="bg-light border-start text-muted">최종접촉일</th><td>{{ formSales.lastmtdt }}</td>
               </tr>
               <tr>
                 <th class="bg-light">예상수주액</th><td class="text-end fw-bold">{{ formatMoney(formSales.foreamt) }}</td>
                 <th class="bg-light border-start">실수주액</th><td class="text-end fw-bold text-success">{{ formatMoney(formSales.realamt) }}</td>
                 <th class="bg-light border-start">예상수주일</th><td>{{ formSales.foredt }}</td>
-                <th class="bg-light border-start">유치경로</th><td>{{ formSales.rtncd }}</td>
+                <th class="bg-light border-start">유치경로</th><td>{{ formSales.rtnnm || formSales.rtncd || formSales.trancd || '전화/고객문의' }}</td>
               </tr>
               <tr>
                 <th class="bg-light">상세내용</th><td colspan="7"><div class="p-1 text-wrap small" style="min-height: 20px; white-space: pre-wrap;">{{ formSales.salesremark }}</div></td>
