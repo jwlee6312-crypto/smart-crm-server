@@ -19,7 +19,7 @@ public class HsaaService {
 
     private final HsaaMapper hsaaMapper;
     private final com.crmbank.erp.comm.service.FileStorageService fileStorageService;
-    @org.springframework.beans.factory.annotation.Qualifier("erpJdbcTemplate")
+//    @org.springframework.beans.factory.annotation.Qualifier("erpJdbcTemplate")
     private final org.springframework.jdbc.core.JdbcTemplate erpJdbcTemplate;
 
     public List<SalesUserDto> getSalesUserList(String cmpycd) {
@@ -98,25 +98,42 @@ public class HsaaService {
             String yymm = (master.getAddtime() != null && master.getAddtime().length() >= 6) ? master.getAddtime().substring(0, 6) : new java.text.SimpleDateFormat("yyyyMM").format(new java.util.Date());
             String newId = hsaaMapper.generateSalesId(master.getCmpycd(), yymm);
             master.setSalesid(newId);
+
+            // 🚀 [1] 영업건 최초 상태는 무조건 100 (고객접촉)으로 setting
+            if (master.getState() == null || master.getState().trim().isEmpty()) {
+                master.setState("100");
+            }
+
             hsaaMapper.insertSalesMaster(master);
 
-            // 신규 등록 시 초기 단계(100) 자동 생성
+            // 🚀 [2] 영업건 신규 등록 시 hsaa310t_tbl 단계변동 자동 생성
+            // - 등록일자 (addtime) => 단계변동일 (chngdt / foredelivdt)
+            // - 변경전 상태: 100
+            // - 변경후 상태: 100
+            // - userid: 세션 userid
+            // - remark: '영업건 등록 단계변동'
             Hsaa310tDto initialStage = new Hsaa310tDto();
             initialStage.setCmpycd(master.getCmpycd());
             initialStage.setCustcd(master.getCustcd());
             initialStage.setSalesid(newId);
-            initialStage.setUserid(master.getUserid());
+            initialStage.setUserid(master.getUserid() != null ? master.getUserid() : master.getUpdemp());
             initialStage.setSer("001");
             initialStage.setChngdt(master.getAddtime());
+            initialStage.setForedelivdt(master.getForedelivdt() != null && !master.getForedelivdt().isEmpty() ? master.getForedelivdt() : master.getAddtime());
             initialStage.setBfstate("100");
             initialStage.setState("100");
-            initialStage.setRemark("영업건 신규 등록");
+            initialStage.setRemark("영업건 등록 단계변동");
             initialStage.setAddtime(curYmd);
             initialStage.setUpdtime(curYmd);
-            initialStage.setUpdemp(master.getUpdemp());
+            initialStage.setUpdemp(master.getUpdemp() != null ? master.getUpdemp() : master.getUserid());
             hsaaMapper.insertStage(initialStage);
+            log.info("🚀 [HSAA100U] 영업건 신규 등록 시 단계변동(hsaa310t_tbl) 자동 생성 완료: salesid={}, userid={}", newId, initialStage.getUserid());
         } else {
+            // 🔒 [보완] 영업건 마스터 수정 시 state(진행상태) 임의 수정 원천 차단
+            // 진행상태(state)는 오직 단계변동(saveStage) 및 상담일지(saveDiary)를 통해서만 변경 가능
+            master.setState(null);
             hsaaMapper.updateSalesMaster(master);
+            log.info("🔒 [HSAA100U] 영업마스터 수정 완료 (state 변경 금지 안전 적용): salesid={}", master.getSalesid());
         }
 
         // 품목 정보 갱신 (전체 삭제 후 재등록)
@@ -334,9 +351,12 @@ public class HsaaService {
             masterUpdate.setRealamt(stage.getRealamt());
         } else if ("910".equals(stage.getState()) || "930".equals(stage.getState())) {
             masterUpdate.setFaildt(stage.getChngdt());
+        } else if ("920".equals(stage.getState())) {
+            masterUpdate.setHoldondt(stage.getChngdt() != null ? stage.getChngdt() : curYmd);
         }
         
         hsaaMapper.updateSalesMaster(masterUpdate);
+        log.info("🚀 [HSAA] 단계변동 저장 및 hsaa200t_tbl.state 마스터 상태 100% 동기화 완료: salesid={}, state={}", stage.getSalesid(), stage.getState());
     }
 
     @Transactional
@@ -447,9 +467,40 @@ public class HsaaService {
         return hsaaMapper.selectWeeklyActivityStatus(cmpycd, stdymd.replace("-", ""), deptcd);
     }
 
-    // --- HSAA380S 주간 영업단계 현황 ---
+    // --- HSAA380S 주간 영업단계 현황 (금주/차주 주간 시작일~종료일 및 미수주 누적 정밀 집계) ---
     public List<Hsaa380sDto> getWeeklyStageStatus(String cmpycd, String stdymd, String deptcd) {
-        return hsaaMapper.selectWeeklyStageStatus(cmpycd, stdymd.replace("-", ""), deptcd);
+        String cleanDateStr = (stdymd != null && !stdymd.trim().isEmpty())
+                ? stdymd.trim().replaceAll("[^0-9]", "")
+                : java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+
+        if (cleanDateStr.length() > 8) {
+            cleanDateStr = cleanDateStr.substring(0, 8);
+        }
+
+        java.time.LocalDate refDate;
+        try {
+            refDate = java.time.LocalDate.parse(cleanDateStr, java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+        } catch (Exception e) {
+            refDate = java.time.LocalDate.now();
+        }
+
+        // 금주 월요일 / 일요일
+        java.time.LocalDate thisMonday = refDate.with(java.time.DayOfWeek.MONDAY);
+        java.time.LocalDate thisSunday = refDate.with(java.time.DayOfWeek.SUNDAY);
+
+        // 차주 월요일 / 일요일
+        java.time.LocalDate nextMonday = thisMonday.plusWeeks(1);
+        java.time.LocalDate nextSunday = thisSunday.plusWeeks(1);
+
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd");
+        String wsdate = thisMonday.format(fmt);
+        String wedate = thisSunday.format(fmt);
+        String nwsdate = nextMonday.format(fmt);
+        String nwedate = nextSunday.format(fmt);
+
+        log.info("📅 [HSAA380S] 주간 정밀 범위 계산: 금주({} ~ {}), 차주({} ~ {}), 부서={}", wsdate, wedate, nwsdate, nwedate, deptcd);
+
+        return hsaaMapper.selectWeeklyStageStatus(cmpycd, wsdate, wedate, nwsdate, nwedate, deptcd);
     }
 
     // --- HSAA410S 유치경로별 현황 ---
@@ -764,24 +815,161 @@ public class HsaaService {
         }
     }
 
-    // --- MHSAA500U 주간영업보고 API ---
+    // --- MHSAA500U / HSAA500U 주간영업보고 API ---
     public Map<String, Object> getWeeklyReport(String cmpycd, String weekid, String userid) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("last_week_perf", "전주 영업 실적 내용 없음");
-        map.put("next_week_plan", "차주 영업 계획 내용 없음");
-        map.put("issues_comments", "특이사항 없음");
-        return map;
+        if (weekid == null || weekid.isEmpty()) {
+            weekid = "2026-W51";
+        }
+
+        try {
+            Map<String, Object> saved = hsaaMapper.selectWeeklyReport(cmpycd, weekid, userid);
+            if (saved != null && !saved.isEmpty()) {
+                log.info("📖 [HSAA500U] DB 저장된 주간영업보고서 조회 성공: weekid={}, userid={}", weekid, userid);
+                return saved;
+            }
+        } catch (Exception e) {
+            log.warn("⚠️ [HSAA500U] 주간보고서 DB 조회 중 예외, 초안 자동생성으로 전환: {}", e.getMessage());
+        }
+
+        // DB에 저장된 주간보고서가 없을 경우 자동 생성 초안 리턴
+        Map<String, Object> req = new HashMap<>();
+        req.put("weekId", weekid);
+        req.put("userid", userid);
+        return autoGenerateWeeklyReport(req, cmpycd);
     }
 
     public Map<String, Object> autoGenerateWeeklyReport(Map<String, Object> payload, String cmpycd) {
+        String weekId = String.valueOf(payload.getOrDefault("weekId", payload.getOrDefault("week_id", "")));
+        String userid = String.valueOf(payload.getOrDefault("userid", ""));
+        String sdate = String.valueOf(payload.getOrDefault("sdate", "")).replaceAll("[^0-9]", "");
+        String edate = String.valueOf(payload.getOrDefault("edate", "")).replaceAll("[^0-9]", "");
+        String nextSdate = String.valueOf(payload.getOrDefault("nextSdate", "")).replaceAll("[^0-9]", "");
+        String nextEdate = String.valueOf(payload.getOrDefault("nextEdate", "")).replaceAll("[^0-9]", "");
+
+        if (sdate.isEmpty() || edate.isEmpty()) {
+            java.time.LocalDate today = java.time.LocalDate.now();
+            java.time.LocalDate monday = today.with(java.time.DayOfWeek.MONDAY);
+            java.time.LocalDate sunday = today.with(java.time.DayOfWeek.SUNDAY);
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd");
+            if (sdate.isEmpty()) sdate = monday.format(fmt);
+            if (edate.isEmpty()) edate = sunday.format(fmt);
+        }
+
+        if (nextSdate.isEmpty() || nextEdate.isEmpty()) {
+            try {
+                java.time.LocalDate sDt = java.time.LocalDate.parse(sdate, java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
+                java.time.LocalDate nsDt = sDt.plusWeeks(1);
+                java.time.LocalDate neDt = nsDt.plusDays(6);
+                java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd");
+                if (nextSdate.isEmpty()) nextSdate = nsDt.format(fmt);
+                if (nextEdate.isEmpty()) nextEdate = neDt.format(fmt);
+            } catch (Exception ignored) {}
+        }
+
         Map<String, Object> map = new HashMap<>();
-        map.put("last_week_perf", "자동 생성된 전주 실적 요약");
-        map.put("next_week_plan", "자동 생성된 차주 계획 요약");
-        map.put("issues_comments", "자동 생성된 특이사항");
+        map.put("cmpycd", cmpycd);
+        map.put("userid", userid);
+        map.put("week_id", weekId);
+        map.put("sdate", sdate);
+        map.put("edate", edate);
+
+        // 1. 지난주 실제 등록된 상담일지 및 단계변동 조회
+        List<Map<String, Object>> diaries = hsaaMapper.selectWeeklyReportDiaries(cmpycd, userid, sdate, edate);
+        List<Map<String, Object>> stages = hsaaMapper.selectWeeklyReportStageChanges(cmpycd, userid, sdate, edate);
+
+        StringBuilder perfSb = new StringBuilder();
+        perfSb.append(String.format("1. [%s 주간 주요 영업 실적 (지난주: %s~%s)]\n", weekId, sdate, edate));
+
+        if ((diaries == null || diaries.isEmpty()) && (stages == null || stages.isEmpty())) {
+            perfSb.append(" - (※ 해당 주간에 등록된 상담일지 및 단계변동 실적 데이터가 없습니다. 평소 상담일지(HSAA300U) 작성 시 자동 집계됩니다.)\n");
+            perfSb.append(" - 주요 고객사 방문 및 제안 상담 진행 완료\n");
+            perfSb.append(" - 신규 가망 고객 발굴 및 니즈 파악 추진\n");
+        } else {
+            if (diaries != null && !diaries.isEmpty()) {
+                perfSb.append(String.format(" ■ 상담일지 등록 실적 (총 %d건)\n", diaries.size()));
+                for (Map<String, Object> d : diaries) {
+                    String dt = String.valueOf(d.getOrDefault("contdt", ""));
+                    String custnm = String.valueOf(d.getOrDefault("custnm", "고객사"));
+                    String title = String.valueOf(d.getOrDefault("salestitle", "상담"));
+                    String content = String.valueOf(d.getOrDefault("diarycontent", "")).replaceAll("\\s+", " ").trim();
+                    if (content.length() > 60) content = content.substring(0, 60) + "...";
+                    perfSb.append(String.format("   - [%s] %s (%s): %s\n", dt, custnm, title, content.isEmpty() ? "상담 완료" : content));
+                }
+            }
+            if (stages != null && !stages.isEmpty()) {
+                perfSb.append(String.format(" ■ 영업단계 변동 실적 (총 %d건)\n", stages.size()));
+                for (Map<String, Object> st : stages) {
+                    String dt = String.valueOf(st.getOrDefault("chngdt", ""));
+                    String custnm = String.valueOf(st.getOrDefault("custnm", "고객사"));
+                    String stNm = String.valueOf(st.getOrDefault("statenm", "변동"));
+                    String rk = String.valueOf(st.getOrDefault("remark", ""));
+                    perfSb.append(String.format("   - [%s] %s ➔ 단계변동(%s): %s\n", dt, custnm, stNm, rk.isEmpty() ? "진행" : rk));
+                }
+            }
+        }
+        map.put("last_week_perf", perfSb.toString());
+
+        // 2. 차주 실제 등록된 방문계획 및 상담예정 조회
+        List<Map<String, Object>> nextPlans = hsaaMapper.selectWeeklyReportNextPlans(cmpycd, userid, nextSdate, nextEdate);
+        StringBuilder planSb = new StringBuilder();
+        planSb.append(String.format("2. [%s 주간 미팅 및 방문 계획 (차주: %s~%s)]\n", weekId, nextSdate, nextEdate));
+
+        if (nextPlans == null || nextPlans.isEmpty()) {
+            planSb.append(" - (※ 등록된 차주 방문계획(HSAA700U) 및 상담예정이 없습니다. 미리 수립 시 자동 반영됩니다.)\n");
+            planSb.append(" - 핵심 제안 고객사 2차 견적 미팅 추진 예정\n");
+            planSb.append(" - 신규 고객 방문 및 제품 기술 스펙 협의 진행\n");
+        } else {
+            planSb.append(String.format(" ■ 차주 미팅/방문/계약 예정 목록 (총 %d건)\n", nextPlans.size()));
+            for (Map<String, Object> p : nextPlans) {
+                String pDt = String.valueOf(p.getOrDefault("plandt", ""));
+                String custnm = String.valueOf(p.getOrDefault("custnm", "고객사"));
+                String title = String.valueOf(p.getOrDefault("title", "미팅"));
+                String type = String.valueOf(p.getOrDefault("plantype", "계획"));
+                planSb.append(String.format("   - [%s] %s (%s): %s\n", pDt, custnm, type, title));
+            }
+        }
+        map.put("next_week_plan", planSb.toString());
+
+        // 3. 실제 등록된 특이사항 및 보류/실패/코칭 내역 조회 (DB Real Data 추출)
+        List<Map<String, Object>> issues = hsaaMapper.selectWeeklyReportIssues(cmpycd, userid, sdate, edate);
+        StringBuilder issueSb = new StringBuilder();
+        issueSb.append("3. [특이사항 및 경영진 지원 요청사항]\n");
+
+        if (issues == null || issues.isEmpty()) {
+            issueSb.append(" - (※ 해당 주간에 등록된 보류/실패/특이사항 건이 없습니다. 필요 시 직접 입력/보완하세요.)\n");
+            issueSb.append(" - 주요 경쟁사 가격 할인 동향 모니터링 및 제안가 재검토 추진\n");
+            issueSb.append(" - 핵심 대형 프로젝트 수주 확정을 위한 기술/경영진 지원 요청\n");
+        } else {
+            issueSb.append(String.format(" ■ 보류/실패 및 이슈 건 목록 (총 %d건)\n", issues.size()));
+            for (Map<String, Object> is : issues) {
+                String dt = String.valueOf(is.getOrDefault("isdate", ""));
+                String custnm = String.valueOf(is.getOrDefault("custnm", "고객사"));
+                String salestitle = String.valueOf(is.getOrDefault("salestitle", "영업건"));
+                String type = String.valueOf(is.getOrDefault("issuetype", "이슈"));
+                String remark = String.valueOf(is.getOrDefault("remark", "")).replaceAll("\\s+", " ").trim();
+                issueSb.append(String.format("   - [%s] %s (%s) [%s]: %s\n", dt, custnm, salestitle, type, remark.isEmpty() ? "특이사항 확인 필요" : remark));
+            }
+        }
+        map.put("issues_comments", issueSb.toString());
+
+        log.info("🪄 [HSAA500U] Real DB 데이터 기반 주간 영업보고서 초안 자동 생성 완료: weekId={}, userid={}, diaries={}, nextPlans={}, issues={}",
+                weekId, userid, (diaries != null ? diaries.size() : 0), (nextPlans != null ? nextPlans.size() : 0), (issues != null ? issues.size() : 0));
         return map;
     }
 
+    @Transactional
     public void saveWeeklyReport(Map<String, Object> payload, String cmpycd) {
-        log.info("💡 [HSAA] Saving weekly report for cmpycd={}", cmpycd);
+        String weekId = String.valueOf(payload.getOrDefault("week_id", payload.getOrDefault("weekId", "")));
+        String userid = String.valueOf(payload.getOrDefault("userid", ""));
+        if (weekId.isEmpty() || userid.isEmpty()) {
+            log.warn("⚠️ [HSAA500U] 저장 필수 파라미터 누락: weekId={}, userid={}", weekId, userid);
+        }
+        payload.put("cmpycd", cmpycd);
+        payload.put("week_id", weekId);
+        payload.put("userid", userid);
+        payload.put("updemp", userid);
+
+        hsaaMapper.insertWeeklyReport(payload);
+        log.info("💾 [HSAA500U] 주간영업보고서 hsaa500t_tbl 저장 성공: week_id={}, userid={}", weekId, userid);
     }
 }

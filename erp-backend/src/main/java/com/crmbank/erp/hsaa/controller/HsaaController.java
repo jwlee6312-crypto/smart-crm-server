@@ -645,17 +645,21 @@ public class HsaaController {
         return ResponseEntity.ok(ApiResponse.success(result, "조회 성공"));
     }
 
-    // --- MHSAA500U 주간영업보고 API ---
+    // --- MHSAA500U / HSAA500U 주간영업보고 API ---
 
     @GetMapping("/weekly-report")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getWeeklyReport(
-            @RequestParam String weekid,
-            @RequestParam String userid,
+            @RequestParam(required = false) String weekid,
+            @RequestParam(required = false) String weekId,
+            @RequestParam(required = false) String userid,
             HttpSession session) {
         UserSession user = (UserSession) session.getAttribute("user_session");
         if (user == null) return ResponseEntity.status(401).build();
 
-        Map<String, Object> result = hsaaService.getWeeklyReport(user.getCmpycd(), weekid, userid);
+        String finalWeekId = (weekId != null && !weekId.isEmpty()) ? weekId : weekid;
+        String finalUserId = (userid != null && !userid.isEmpty()) ? userid : user.getUserid();
+
+        Map<String, Object> result = hsaaService.getWeeklyReport(user.getCmpycd(), finalWeekId, finalUserId);
         return ResponseEntity.ok(ApiResponse.success(result, "조회 성공"));
     }
 
@@ -670,14 +674,19 @@ public class HsaaController {
         return ResponseEntity.ok(ApiResponse.success("저장 성공"));
     }
 
-    @PostMapping("/weekly-report/auto")
+    @PostMapping({"/weekly-report/auto", "/weekly-report/auto-generate"})
     public ResponseEntity<ApiResponse<Map<String, Object>>> autoGenerateWeeklyReport(
             @RequestBody Map<String, Object> payload,
             HttpSession session) {
         UserSession user = (UserSession) session.getAttribute("user_session");
         if (user == null) return ResponseEntity.status(401).build();
 
+        String userid = String.valueOf(payload.getOrDefault("userid", ""));
+        if (userid == null || userid.isEmpty() || "null".equalsIgnoreCase(userid)) {
+            payload.put("userid", user.getUserid());
+        }
+
         Map<String, Object> result = hsaaService.autoGenerateWeeklyReport(payload, user.getCmpycd());
-        return ResponseEntity.ok(ApiResponse.success(result, "자동 생성 성공"));
+        return ResponseEntity.ok(ApiResponse.success(result, "주간 영업보고서 초안이 성공적으로 생성되었습니다."));
     }
 }

@@ -141,7 +141,14 @@
                                 <td><select v-model="formSales.userid" class="form-select"><option v-for="u in userData" :key="u.userid" :value="u.userid">{{ u.usernm }}</option></select></td>
                                 <th class="bg-light border-start">담당부서</th><td><input v-model="formSales.deptnm" class="form-control bg-light" readonly /></td>
                                 <th class="required bg-light border-start text-danger">진행상태</th>
-                                <td><select v-model="formSales.state" class="form-select border-danger-subtle"><option value="">선택</option><option v-for="s in stateData" :key="s.code" :value="s.code">{{ s.cdnm }}</option></select></td>
+                                <td>
+                                  <div @click="handleStateClick" style="cursor: pointer;">
+                                    <select v-model="formSales.state" class="form-select border-danger-subtle bg-light text-danger fw-bold" disabled title="진행상태는 최초 등록 시 100(고객접촉)으로 세팅되며, 이후 '단계변동' 및 '상담일지' 탭을 통해서만 변경 가능합니다.">
+                                      <option value="100">고객접촉 (100)</option>
+                                      <option v-for="s in stateData" :key="s.code" :value="s.code">{{ s.cdnm }}</option>
+                                    </select>
+                                  </div>
+                                </td>
                                 <th class="required bg-light border-start">중요도</th>
                                 <td><select v-model="formSales.importrank" class="form-select"><option value="">선택</option><option v-for="r in rankData" :key="r.code" :value="r.code">{{ r.cdnm }}</option></select></td>
                             </tr>
@@ -155,7 +162,7 @@
                                 <th class="required bg-light">수주확도</th>
                                 <td><div class="input-group input-group-sm"><input v-model="formSales.succrate" type="number" class="form-control text-center" /><span class="input-group-text">%</span></div></td>
                                 <th class="bg-light border-start">사용용도</th><td><select v-model="formSales.usecd" class="form-select"><option value="">선택</option><option v-for="u in useData" :key="u.code" :value="u.code">{{ u.cdnm }}</option></select></td>
-                                <th class="bg-light border-start">설치예정</th><td><input v-model="formSales.foredelivdt" type="date" class="form-control" /></td>
+                                <th class="bg-light border-start">출고설치예정</th><td><input v-model="formSales.foredelivdt" type="date" class="form-control" /></td>
                                 <th class="bg-light border-start">가격조건</th><td><input v-model="formSales.conditions" class="form-control" /></td>
                             </tr>
                             <tr>
@@ -446,6 +453,12 @@ const itemGridRef = ref(null); let gridItems: Tabulator | null = null
 const keymanGridRef = ref(null); let gridKeyman: Tabulator | null = null
 const stageGridRef = ref(null); let gridStages: Tabulator | null = null
 const docsGridRef = ref(null); let gridDocs: Tabulator | null = null
+
+const handleStateClick = () => {
+  if (formSales.salesid) {
+    vAlert('진행상태 변경은 [단계변동] 탭 또는 [상담일지] 탭을 통해서만 변경 가능합니다.')
+  }
+}
 
 const initializeAll = () => {
   resetForm(formSales);

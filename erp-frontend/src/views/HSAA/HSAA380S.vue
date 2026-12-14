@@ -37,7 +37,11 @@
             <tbody>
               <tr>
                 <th class="text-center bg-light fw-bold">기준일자</th>
-                <td><input type="date" v-model="filter.stdymd" class="form-control form-control-sm" style="width: 150px;" /></td>
+                <td class="d-flex align-items-center border-0 gap-2" style="height: 32px;">
+                  <input type="date" v-model="filter.stdymd" class="form-control form-control-sm" style="width: 140px;" @change="fetchMatrix" />
+                  <span class="badge bg-primary-subtle text-primary extra-small border">금주: {{ weekPeriod.wsdate }} ~ {{ weekPeriod.wedate }}</span>
+                  <span class="badge bg-success-subtle text-success extra-small border">차주: {{ weekPeriod.nwsdate }} ~ {{ weekPeriod.nwedate }}</span>
+                </td>
                 <th class="text-center bg-light border-start fw-bold">담당부서</th>
                 <td>
                   <select v-model="filter.deptcd" class="form-select form-select-sm" style="width: 200px;">
@@ -143,6 +147,53 @@ const deptList = ref<any[]>([])
 const matrixData = ref<any[]>([])
 const masterListCount = ref(0)
 const detailViewerRef = ref<any>(null)
+
+const weekPeriod = reactive({
+    wsdate: '',
+    wedate: '',
+    nwsdate: '',
+    nwedate: ''
+})
+
+const calcWeekPeriod = (stdYmdStr: string) => {
+    if (!stdYmdStr) return;
+    const clean = stdYmdStr.replace(/-/g, '');
+    if (clean.length < 8) return;
+    const y = parseInt(clean.substring(0, 4));
+    const m = parseInt(clean.substring(4, 6)) - 1;
+    const d = parseInt(clean.substring(6, 8));
+
+    const refDt = new Date(y, m, d);
+    const dayOfWeek = refDt.getDay() || 7; // 1:월 ~ 7:일
+
+    const monday = new Date(refDt.getTime());
+    monday.setDate(refDt.getDate() - dayOfWeek + 1);
+
+    const sunday = new Date(monday.getTime());
+    sunday.setDate(monday.getDate() + 6);
+
+    const nextMonday = new Date(monday.getTime());
+    nextMonday.setDate(monday.getDate() + 7);
+
+    const nextSunday = new Date(nextMonday.getTime());
+    nextSunday.setDate(nextMonday.getDate() + 6);
+
+    const fmt = (dt: Date) => {
+        const yy = dt.getFullYear();
+        const mm = String(dt.getMonth() + 1).padStart(2, '0');
+        const dd = String(dt.getDate()).padStart(2, '0');
+        return `${yy}-${mm}-${dd}`;
+    }
+
+    weekPeriod.wsdate = fmt(monday);
+    weekPeriod.wedate = fmt(sunday);
+    weekPeriod.nwsdate = fmt(nextMonday);
+    weekPeriod.nwedate = fmt(nextSunday);
+}
+
+watch(() => filter.stdymd, (newVal) => {
+    if (newVal) calcWeekPeriod(newVal);
+}, { immediate: true })
 
 let listGrid: Tabulator | null = null
 const listGridRef = ref(null)

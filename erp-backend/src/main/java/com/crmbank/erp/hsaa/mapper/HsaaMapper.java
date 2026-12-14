@@ -72,11 +72,27 @@ public interface HsaaMapper {
     // --- HSAA390S 주간영업활동실적현황 ---
     List<Hsaa390sDto> selectWeeklyActivityStatus(@Param("cmpycd") String cmpycd, @Param("stdymd") String stdymd, @Param("deptcd") String deptcd);
 
-    // --- HSAA380S 주간 영업단계 현황 ---
-    List<Hsaa380sDto> selectWeeklyStageStatus(@Param("cmpycd") String cmpycd, @Param("stdymd") String stdymd, @Param("deptcd") String deptcd);
+    // --- HSAA380S 주간 영업단계 현황 (금주/차주 주간 시작일~종료일 명시 바인딩) ---
+    List<Hsaa380sDto> selectWeeklyStageStatus(
+            @Param("cmpycd") String cmpycd,
+            @Param("wsdate") String wsdate,
+            @Param("wedate") String wedate,
+            @Param("nwsdate") String nwsdate,
+            @Param("nwedate") String nwedate,
+            @Param("deptcd") String deptcd);
 
     // --- HSAA370S 성공실패원인분석 ---
     List<Hsaa370sDto> selectCauseAnalysis(@Param("cmpycd") String cmpycd, @Param("sdate") String sdate, @Param("edate") String edate, @Param("deptcd") String deptcd, @Param("item") String item);
+
+    // --- HSAA500U 자동 주간보고서 생성을 위한 Real Data 쿼리 ---
+    List<Map<String, Object>> selectWeeklyReportDiaries(@Param("cmpycd") String cmpycd, @Param("userid") String userid, @Param("sdate") String sdate, @Param("edate") String edate);
+    List<Map<String, Object>> selectWeeklyReportStageChanges(@Param("cmpycd") String cmpycd, @Param("userid") String userid, @Param("sdate") String sdate, @Param("edate") String edate);
+    List<Map<String, Object>> selectWeeklyReportNextPlans(@Param("cmpycd") String cmpycd, @Param("userid") String userid, @Param("nextsdate") String nextsdate, @Param("nextedate") String nextedate);
+    List<Map<String, Object>> selectWeeklyReportIssues(@Param("cmpycd") String cmpycd, @Param("userid") String userid, @Param("sdate") String sdate, @Param("edate") String edate);
+
+    // --- HSAA500U 주간영업활동보고서 DB 저장/조회 ---
+    Map<String, Object> selectWeeklyReport(@Param("cmpycd") String cmpycd, @Param("weekid") String weekid, @Param("userid") String userid);
+    void insertWeeklyReport(Map<String, Object> payload);
 
     // --- HSAA410S 유치경로별 현황 ---
     List<com.crmbank.erp.hsaa.dto.Hsaa410sDto> selectRouteStatus(@Param("cmpycd") String cmpycd, @Param("sdate") String sdate, @Param("edate") String edate, @Param("deptcd") String deptcd);

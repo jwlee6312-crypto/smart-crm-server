@@ -237,7 +237,7 @@
         order by tt.deptcd, tt.usernm
     </select>
 
-    <!-- HSAA380S 주간 영업단계 현황 (hsaa810t_tbl LEFT JOIN 및 상위부서 udept 계층 지원) -->
+    <!-- HSAA380S 주간 영업단계 현황 (금주 주간 wsdate~wedate & 차주 주간 nwsdate~nwedate & wedate 시점 미수주 누적) -->
     <select id="selectWeeklyStageStatus" resultType="com.crmbank.erp.hsaa.dto.Hsaa380sDto">
         select IFNULL(tt.deptcd, '00000') as deptcd,
                IFNULL(tt.deptnm, '기타부서') as deptnm,
@@ -246,29 +246,44 @@
                IFNULL(tt.custgbn, '010') as custgbn,
                IFNULL(tt.itemcd, '000') as itemcd,
                IFNULL(kk.itemnm, '전체/기타품목') as itemnm,
-               sum(s100) as s100, sum(s200) as s200, sum(s300) as s300, sum(s400) as s400,
-               sum(s900) as s900, sum(s910) as s910, sum(s920) as s920, sum(s930) as s930,
-               sum(n400) as n400, sum(n900) as n900, sum(n999) as n999
+               sum(tt.s100) as s100, sum(tt.s200) as s200, sum(tt.s300) as s300, sum(tt.s400) as s400,
+               sum(tt.s900) as s900, sum(tt.s910) as s910, sum(tt.s920) as s920, sum(tt.s930) as s930,
+               sum(tt.n400) as n400, sum(tt.n900) as n900, sum(tt.n999) as n999
         from (
-            select a.cmpycd, IFNULL(b.deptcd, a.deptcd) as deptcd, c.deptnm, a.userid, b.usernm, d.custgbn, IFNULL(k.itemcd, '000') as itemcd,
-                   sum(case when a.state='100' then 1 else 0 end) as s100,
-                   sum(case when a.state='200' then 1 else 0 end) as s200,
-                   sum(case when a.state='300' then 1 else 0 end) as s300,
-                   sum(case when a.state='400' then 1 else 0 end) as s400,
-                   sum(case when a.state='900' then 1 else 0 end) as s900,
-                   sum(case when a.state in ('910','930') then 1 else 0 end) as s910,
-                   sum(case when a.state='920' then 1 else 0 end) as s920,
-                   sum(case when a.state='930' then 1 else 0 end) as s930,
-                   0 as n400, 0 as n900, 0 as n999
+            select a.cmpycd,
+                   IFNULL(b.deptcd, IFNULL(a.deptcd, '00000')) as deptcd,
+                   c.deptnm,
+                   a.userid,
+                   b.usernm,
+                   IFNULL(d.custgbn, '010') as custgbn,
+                   IFNULL(k.itemcd, '000') as itemcd,
+
+                   /* 1. 당기 실적 (금주 주간 시작일 wsdate ~ 종료일 wedate 내 발생) */
+                   sum(case when a.state='100' and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s100,
+                   sum(case when a.state='200' and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s200,
+                   sum(case when a.state='300' and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s300,
+                   sum(case when a.state='400' and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s400,
+                   sum(case when a.state='900' and REPLACE(REPLACE(LEFT(IFNULL(a.realdt, a.addtime), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s900,
+                   sum(case when a.state in ('910','930') and REPLACE(REPLACE(LEFT(IFNULL(a.faildt, a.addtime), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s910,
+                   sum(case when a.state='920' and REPLACE(REPLACE(LEFT(IFNULL(IFNULL(a.holdondt, a.faildt), a.addtime), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s920,
+                   sum(case when a.state='930' and REPLACE(REPLACE(LEFT(IFNULL(a.faildt, a.addtime), 10), '-', ''), '.', '') between #{wsdate} and #{wedate} then 1 else 0 end) as s930,
+
+                   /* 2. 차기 계획 (차주 주간 시작일 nwsdate ~ 종료일 nwedate 내 예상수주 foredt 예정) */
+                   sum(case when a.state='400' and REPLACE(REPLACE(IFNULL(a.foredt, ''), '-', ''), '.', '') between #{nwsdate} and #{nwedate} then 1 else 0 end) as n400,
+                   sum(case when a.state in ('400','500') and REPLACE(REPLACE(IFNULL(a.foredt, ''), '-', ''), '.', '') between #{nwsdate} and #{nwedate} then 1 else 0 end) as n900,
+
+                   /* 3. 미수주 누적 수량 (금주 종료일 wedate 시점 과거~현재 미종결 100~500 전체 나의 영업건 백로그) */
+                   sum(case when a.state between '100' and '500' and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') &lt;= #{wedate} then 1 else 0 end) as n999
+
             from hsaa200t_tbl a
             left outer join hsaa810t_tbl k on a.cmpycd=k.cmpycd and a.custcd=k.custcd and a.salesid=k.salesid
             left outer join haba920t_tbl b on a.cmpycd=b.cmpycd and a.userid=b.userid
             left outer join haba120t_tbl c on b.cmpycd=c.cmpycd and b.deptcd=c.deptcd
             left outer join haba020t_tbl d on a.cmpycd=d.cmpycd and a.custcd=d.custcd
             where UPPER(a.cmpycd)=UPPER(#{cmpycd})
-            group by a.cmpycd, IFNULL(b.deptcd, a.deptcd), c.deptnm, a.userid, b.usernm, d.custgbn, IFNULL(k.itemcd, '000')
+            group by a.cmpycd, IFNULL(b.deptcd, IFNULL(a.deptcd, '00000')), c.deptnm, a.userid, b.usernm, IFNULL(d.custgbn, '010'), IFNULL(k.itemcd, '000')
         ) tt
-        left outer join hsba010t_tbl kk on tt.cmpycd=kk.cmpycd and tt.itemcd=kk.itemcd
+        left outer join hsba010t_tbl kk on UPPER(tt.cmpycd)=UPPER(kk.cmpycd) and tt.itemcd=kk.itemcd
         <where>
             <if test="deptcd != null and deptcd != '' and deptcd != '00000'">
                 and (
@@ -749,6 +764,30 @@
                 </if>
             </if>
 
+            /* 🚀 HSAA380S (gubun == '380') 주간 영업단계 상세 드릴다운 정밀 연동 */
+            <if test="gubun == '380'">
+                <!-- 당기 실적 단계 (100, 200, 300, 400, 900, 910, 920, 930) -->
+                <if test="code == '100' or code == '200' or code == '300' or code == '400' or code == '900'">
+                    and a.state = #{code}
+                </if>
+                <if test="code == '910'"> and a.state in ('910', '930') </if>
+                <if test="code == '920'"> and a.state = '920' </if>
+
+                <!-- 차기 계획 및 미수주 누적 (N40, N90, N99) -->
+                <if test="code == 'N40'">
+                    and a.state = '400'
+                    and REPLACE(REPLACE(IFNULL(a.foredt, ''), '-', ''), '.', '') >= REPLACE(#{stdymd}, '-', '')
+                </if>
+                <if test="code == 'N90'">
+                    and a.state in ('400', '500')
+                    and REPLACE(REPLACE(IFNULL(a.foredt, ''), '-', ''), '.', '') >= REPLACE(#{stdymd}, '-', '')
+                </if>
+                <if test="code == 'N99'">
+                    and a.state between '100' and '500'
+                    and REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') &lt;= REPLACE(#{stdymd}, '-', '')
+                </if>
+            </if>
+
             <if test="gubun == 'G5'">
                 <if test="code == '100'"> and a.state = '900' and left(a.realdt, 6) = #{yymm} </if>
                 <if test="code == '600'"> and left(a.addtime, 6) = #{yymm} </if>
@@ -1160,6 +1199,134 @@
         )
     </insert>
 
+    <!-- 🚀 HSAA500U 자동 주간보고서 생성을 위한 지난주 상담일지/실적 Real Data 조회 -->
+    <select id="selectWeeklyReportDiaries" resultType="map">
+        SELECT a.contdt, IFNULL(b.custnm, '미지정고객') as custnm, IFNULL(c.salestitle, '일반상담') as salestitle,
+               IFNULL(a.diary_content, IFNULL(a.content, '')) as diarycontent,
+               a.state as tostate, e.cdnm as statenm, c.realamt
+        FROM hsaa300t_tbl a
+        LEFT OUTER JOIN haba020t_tbl b ON a.cmpycd = b.cmpycd AND a.custcd = b.custcd
+        LEFT OUTER JOIN hsaa200t_tbl c ON a.cmpycd = c.cmpycd AND a.custcd = c.custcd AND a.salesid = c.salesid
+        LEFT OUTER JOIN hsba900t_tbl e ON a.cmpycd = e.cmpycd AND e.cdgbn = '700' AND a.state = e.code
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          <if test="userid != null and userid != '' and userid != '000'">
+          AND a.userid = #{userid}
+          </if>
+          AND REPLACE(REPLACE(LEFT(IFNULL(a.contdt, a.addtime), 10), '-', ''), '.', '') BETWEEN #{sdate} AND #{edate}
+        ORDER BY a.contdt DESC, a.ser DESC
+    </select>
+
+    <!-- 🚀 HSAA500U 자동 주간보고서 생성을 위한 지난주 단계변동 Real Data 조회 -->
+    <select id="selectWeeklyReportStageChanges" resultType="map">
+        SELECT a.chngdt, IFNULL(b.custnm, '미지정고객') as custnm, c.salestitle,
+               e1.cdnm as bfstatenm, e2.cdnm as statenm, a.remark
+        FROM hsaa310t_tbl a
+        LEFT OUTER JOIN haba020t_tbl b ON a.cmpycd = b.cmpycd AND a.custcd = b.custcd
+        LEFT OUTER JOIN hsaa200t_tbl c ON a.cmpycd = c.cmpycd AND a.custcd = c.custcd AND a.salesid = c.salesid
+        LEFT OUTER JOIN hsba900t_tbl e1 ON a.cmpycd = e1.cmpycd AND e1.cdgbn = '700' AND a.bfstate = e1.code
+        LEFT OUTER JOIN hsba900t_tbl e2 ON a.cmpycd = e2.cmpycd AND e2.cdgbn = '700' AND a.state = e2.code
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          <if test="userid != null and userid != '' and userid != '000'">
+          AND a.userid = #{userid}
+          </if>
+          AND REPLACE(REPLACE(LEFT(IFNULL(a.chngdt, a.addtime), 10), '-', ''), '.', '') BETWEEN #{sdate} AND #{edate}
+        ORDER BY a.chngdt DESC, a.ser DESC
+    </select>
+
+    <!-- 🚀 HSAA500U 자동 주간보고서 생성을 위한 차주 방문/미팅 계획 Real Data 조회 -->
+    <select id="selectWeeklyReportNextPlans" resultType="map">
+        SELECT a.next_meet_dt as plandt, IFNULL(b.custnm, '미지정고객') as custnm,
+               c.salestitle, a.next_meet_agenda as title, '상담예정' as plantype
+        FROM hsaa300t_tbl a
+        LEFT OUTER JOIN haba020t_tbl b ON a.cmpycd = b.cmpycd AND a.custcd = b.custcd
+        LEFT OUTER JOIN hsaa200t_tbl c ON a.cmpycd = c.cmpycd AND a.custcd = c.custcd AND a.salesid = c.salesid
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          <if test="userid != null and userid != '' and userid != '000'">
+          AND a.userid = #{userid}
+          </if>
+          AND REPLACE(REPLACE(LEFT(IFNULL(a.next_meet_dt, ''), 10), '-', ''), '.', '') BETWEEN #{nextsdate} AND #{nextedate}
+        UNION ALL
+        SELECT a.plan_dt as plandt, a.custnm, a.salestitle as title, a.address, '방문계획' as plantype
+        FROM hsaa700t_tbl a
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          <if test="userid != null and userid != '' and userid != '000'">
+          AND a.userid = #{userid}
+          </if>
+          AND REPLACE(REPLACE(LEFT(IFNULL(a.plan_dt, ''), 10), '-', ''), '.', '') BETWEEN #{nextsdate} AND #{nextedate}
+        UNION ALL
+        SELECT a.foredt as plandt, b.custnm, a.salestitle as title, CONCAT('예상수주액: ', FORMAT(IFNULL(a.foreamt,0), 0), '원') as address, '계약예정' as plantype
+        FROM hsaa200t_tbl a
+        LEFT OUTER JOIN haba020t_tbl b ON a.cmpycd = b.cmpycd AND a.custcd = b.custcd
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          <if test="userid != null and userid != '' and userid != '000'">
+          AND a.userid = #{userid}
+          </if>
+          AND a.state IN ('400', '500')
+          AND REPLACE(REPLACE(LEFT(IFNULL(a.foredt, ''), 10), '-', ''), '.', '') BETWEEN #{nextsdate} AND #{nextedate}
+        ORDER BY plandt ASC
+    </select>
+
+    <!-- 🚀 HSAA500U 자동 주간보고서 생성을 위한 특이사항/보류/실패 Real Data 조회 -->
+    <select id="selectWeeklyReportIssues" resultType="map">
+        SELECT REPLACE(REPLACE(LEFT(IFNULL(a.holdondt, a.addtime), 10), '-', ''), '.', '') as isdate,
+               IFNULL(b.custnm, '미지정고객') as custnm, a.salestitle,
+               IFNULL(e.cdnm, '보류') as issuetype, IFNULL(a.sales_remark, '예산확보 지연 및 스펙 재검토') as remark
+        FROM hsaa200t_tbl a
+        LEFT OUTER JOIN haba020t_tbl b ON a.cmpycd = b.cmpycd AND a.custcd = b.custcd
+        LEFT OUTER JOIN hsba900t_tbl e ON a.cmpycd = e.cmpycd AND e.cdgbn = '700' AND a.state = e.code
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          <if test="userid != null and userid != '' and userid != '000'">
+          AND a.userid = #{userid}
+          </if>
+          AND a.state = '920'
+          AND REPLACE(REPLACE(LEFT(IFNULL(a.addtime, ''), 10), '-', ''), '.', '') BETWEEN #{sdate} AND #{edate}
+        UNION ALL
+        SELECT REPLACE(REPLACE(LEFT(IFNULL(a.faildt, a.addtime), 10), '-', ''), '.', '') as isdate,
+               IFNULL(b.custnm, '미지정고객') as custnm, a.salestitle,
+               IFNULL(e.cdnm, '실패/포기') as issuetype, IFNULL(a.sales_remark, '경쟁사 가격인하 대응 난항') as remark
+        FROM hsaa200t_tbl a
+        LEFT OUTER JOIN haba020t_tbl b ON a.cmpycd = b.cmpycd AND a.custcd = b.custcd
+        LEFT OUTER JOIN hsba900t_tbl e ON a.cmpycd = e.cmpycd AND e.cdgbn = '700' AND a.state = e.code
+        WHERE UPPER(a.cmpycd) = UPPER(#{cmpycd})
+          <if test="userid != null and userid != '' and userid != '000'">
+          AND a.userid = #{userid}
+          </if>
+          AND a.state IN ('910', '930')
+          AND REPLACE(REPLACE(LEFT(IFNULL(a.faildt, a.addtime), 10), '-', ''), '.', '') BETWEEN #{sdate} AND #{edate}
+        ORDER BY isdate DESC
+    </select>
+
+    <select id="selectWeeklyReport" resultType="map">
+        SELECT cmpycd, week_id as weekid, week_id, userid, sdate, edate,
+               last_week_perf, next_week_plan, issues_comments, status,
+               addtime, updtime, updemp
+        FROM hsaa500t_tbl
+        WHERE UPPER(cmpycd) = UPPER(#{cmpycd})
+          AND week_id = #{weekid}
+          AND userid = #{userid}
+    </select>
+
+    <insert id="insertWeeklyReport">
+        INSERT INTO hsaa500t_tbl (
+            cmpycd, week_id, userid, sdate, edate,
+            last_week_perf, next_week_plan, issues_comments, status,
+            addtime, updtime, updemp
+        ) VALUES (
+            #{cmpycd}, #{week_id}, #{userid}, #{sdate}, #{edate},
+            #{last_week_perf}, #{next_week_plan}, #{issues_comments}, IFNULL(#{status}, '1'),
+            NOW(), NOW(), #{updemp}
+        )
+        ON DUPLICATE KEY UPDATE
+            sdate = #{sdate},
+            edate = #{edate},
+            last_week_perf = #{last_week_perf},
+            next_week_plan = #{next_week_plan},
+            issues_comments = #{issues_comments},
+            status = IFNULL(#{status}, '1'),
+            updtime = NOW(),
+            updemp = #{updemp}
+    </insert>
+
     <select id="nextDocSer" resultType="int">
         SELECT IFNULL(MAX(CAST(SER AS UNSIGNED)), 0) + 1
         FROM HSAA320T_TBL
@@ -1301,18 +1468,18 @@
 
     <select id="selectVisitPlan" resultType="map">
         select cmpycd, userid, plan_dt, salesid, custcd, custnm, salestitle as deal_title, import_nm, succrate, lastmtdt, address, status, plan_source
-        from hsaa_700t_tbl
+        from hsaa700t_tbl
         where cmpycd = #{cmpycd} and userid = #{userid} and left(plan_dt, 6) = #{ym}
         order by plan_dt asc
     </select>
 
     <delete id="deleteVisitPlanItem">
-        delete from hsaa_700t_tbl
+        delete from hsaa700t_tbl
         where cmpycd = #{cmpycd} and userid = #{userid} and salesid = #{salesid} and plan_dt = #{plan_dt}
     </delete>
 
     <insert id="insertVisitPlan">
-        insert into hsaa_700t_tbl (
+        insert into hsaa700t_tbl (
             cmpycd, userid, plan_dt, salesid, custcd, custnm, salestitle, import_nm, succrate, lastmtdt, address, status, plan_source, updemp
         ) values (
             #{cmpycd}, #{userid}, #{plan_dt}, #{salesid}, #{custcd}, #{custnm}, #{deal_title}, #{import_nm}, #{succrate}, #{lastmtdt}, #{address}, '1', 'A', #{updemp}

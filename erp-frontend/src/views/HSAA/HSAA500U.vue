@@ -22,6 +22,7 @@
         <button class="btn-erp btn-search" @click="fetchWeeklyReport">조회</button>
         <button class="btn-erp btn-auto" @click="autoGenerateReport"><i class="bi bi-magic me-1"></i>주간보고 자동생성(A)</button>
         <button class="btn-erp btn-save" @click="saveReport">저장(S)</button>
+        <button class="btn-erp btn-info text-white" @click="goToHsaa380s" title="HSAA380S 상세조회 모듈로 이동"><i class="bi bi-table me-1"></i>단계별 상세조회(HSAA380S)</button>
         <button class="btn-erp btn-print" @click="exportExcel"><i class="bi bi-file-earmark-excel-fill me-1"></i>엑셀다운</button>
         <button class="btn-erp btn-print" @click="sendEmailReport"><i class="bi bi-envelope-fill me-1"></i>메일발송</button>
       </div>
@@ -60,6 +61,46 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- 💡 [주간 영업보고서 자동 생성 4대 필수 일상 운영 수칙 안내 배너] -->
+      <div class="card border-primary border-opacity-25 shadow-xs flex-shrink-0 bg-white rounded-3 overflow-hidden">
+        <div class="card-header bg-primary bg-opacity-10 py-1 px-3 border-bottom border-primary border-opacity-25 d-flex align-items-center justify-content-between">
+          <span class="fw-bold small text-primary d-flex align-items-center gap-2">
+            <i class="bi bi-lightbulb-fill text-warning fs-6"></i>
+            <span>💡 주간 영업활동 보고서 자동 생성 4대 필수 일상 운영 수칙</span>
+            <span class="badge bg-primary text-white extra-small">Daily Operational Guidelines</span>
+          </span>
+          <span class="extra-small text-muted fst-italic">* 영업 담당자가 평소 일상 업무를 규칙적으로 입력할수록 완성도 높은 주간보고서가 100% 자동 작성됩니다.</span>
+        </div>
+        <div class="card-body p-2 bg-white">
+          <div class="row g-2 text-dark extra-small">
+            <div class="col-md-3">
+              <div class="p-2 rounded bg-light border-start border-primary border-3 h-100">
+                <div class="fw-bold text-primary mb-1"><i class="bi bi-check-circle-fill me-1"></i>1. 상담일지 작성 (HSAA300U)</div>
+                <div class="text-secondary extra-small">고객 미팅 및 전화 상담 후 실시간 상담일지를 작성해야 지난주 주요 실적이 자동 요약됩니다.</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="p-2 rounded bg-light border-start border-success border-3 h-100">
+                <div class="fw-bold text-success mb-1"><i class="bi bi-arrow-repeat me-1"></i>2. 영업단계 변동 기록 (HSAA310U)</div>
+                <div class="text-secondary extra-small">해당 주간에 발생한 영업 단계 변동(가망, 제안, 계약)을 즉시 등록해야 진행 성과가 반영됩니다.</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="p-2 rounded bg-light border-start border-warning border-3 h-100">
+                <div class="fw-bold text-dark mb-1"><i class="bi bi-calendar-check me-1 text-warning"></i>3. 방문계획 수립 (HSAA700U)</div>
+                <div class="text-secondary extra-small">다음주 영업 방문 및 미팅 계획을 미리 자동 수립/확정해야 차주 예정 계획이 자동 기재됩니다.</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="p-2 rounded bg-light border-start border-danger border-3 h-100">
+                <div class="fw-bold text-danger mb-1"><i class="bi bi-clock-history me-1"></i>4. 미팅 일정 기록 (HBAA200U)</div>
+                <div class="text-secondary extra-small">전사 운영 캘린더 및 개인 미팅 일정을 수시로 기록하면 특이사항 및 중요 일정이 자동 연동됩니다.</div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -109,16 +150,43 @@ import { useAlerts } from '@/composables/useAlerts'
 import AppAlert from '@/components/AppAlert.vue'
 import { api } from '@/utils/axios'
 import { useAuthStore } from '@/stores/authStore'
+import { useTabStore } from '@/stores/tabStore'
+import { addDynamicRoute } from '@/router/dynamicRoute'
 import * as XLSX from 'xlsx'
 
 const authstore = useAuthStore()
+const tabStore = useTabStore()
 const { showAlert, showError, vAlert, vAlertError, alertMessage } = useAlerts()
 
+const goToHsaa380s = () => {
+    const pgmId = 'HSAA380S';
+    const pgmNm = '주간 영업단계 현황';
+    addDynamicRoute(pgmId, pgmNm, 'CRM');
+    tabStore.addTab({ pgmId, pgmNm, path: `/${pgmId}` });
+}
+
+// 🚀 오늘 현재 날짜 기준 동적 ISO 주차 식별자 계산 (예: 2026-W51)
+const getCurrentIsoWeekStr = (dt = new Date()) => {
+    const target = new Date(dt.valueOf());
+    const dayNr = (dt.getDay() + 6) % 7;
+    target.setDate(target.getDate() - dayNr + 3);
+    const firstThursday = target.valueOf();
+    target.setMonth(0, 1);
+    if (target.getDay() !== 4) {
+        target.setMonth(0, 1 + ((4 - target.getDay() + 7) % 7));
+    }
+    const weekNum = 1 + Math.round((firstThursday - target.valueOf()) / 604800000);
+    const year = new Date(firstThursday).getFullYear();
+    return `${year}-W${String(weekNum).padStart(2, '0')}`;
+}
+
+const currentWeekStr = getCurrentIsoWeekStr();
+
 const filter = reactive({
-  weekId: '2026-W43',
+  weekId: currentWeekStr,
   userid: authstore.userid || '',
-  sdate: '20261019',
-  edate: '20261025'
+  sdate: '',
+  edate: ''
 })
 
 const updateDatesFromWeekId = (weekIdStr: string) => {
@@ -156,15 +224,15 @@ watch(() => filter.weekId, (newVal) => {
   if (newVal) {
     updateDatesFromWeekId(newVal)
   }
-})
+}, { immediate: true })
 
 const salesmanList = ref<any[]>([])
 const reportForm = reactive({
   cmpycd: authstore.cmpycd,
   userid: authstore.userid || '',
-  week_id: '2026-W43',
-  sdate: '20261019',
-  edate: '20261025',
+  week_id: currentWeekStr,
+  sdate: '',
+  edate: '',
   last_week_perf: '',
   next_week_plan: '',
   issues_comments: '',
@@ -172,6 +240,7 @@ const reportForm = reactive({
 })
 
 const initialize = () => {
+  filter.weekId = getCurrentIsoWeekStr()
   reportForm.last_week_perf = ''
   reportForm.next_week_plan = ''
   reportForm.issues_comments = ''
@@ -182,10 +251,11 @@ const initialize = () => {
 const fetchWeeklyReport = async () => {
   try {
     const res = await api.get('/hsaa/weekly-report', {
-      params: { weekId: filter.weekId, userid: filter.userid }
+      params: { weekId: filter.weekId, weekid: filter.weekId, userid: filter.userid || authstore.userid }
     })
-    if (res.data && res.data.data) {
-      Object.assign(reportForm, res.data.data)
+    const data = res.data?.data || res.data
+    if (data) {
+      Object.assign(reportForm, data)
       vAlert('주간보고서를 조회했습니다.')
     }
   } catch (e) {
@@ -197,7 +267,7 @@ const autoGenerateReport = async () => {
   if (!confirm('지난주 상담일지와 다음주 방문 계획을 기반으로 주간 영업보고서 초안을 자동으로 생성하시겠습니까?')) return
   try {
     const getNextWeekDates = (sdateStr: string) => {
-      if (!sdateStr || sdateStr.length !== 8) return { s: '20261026', e: '20261101' }
+      if (!sdateStr || sdateStr.length !== 8) return { s: '', e: '' }
       const y = parseInt(sdateStr.substring(0, 4))
       const m = parseInt(sdateStr.substring(4, 6)) - 1
       const d = parseInt(sdateStr.substring(6, 8))
@@ -221,18 +291,21 @@ const autoGenerateReport = async () => {
 
     const res = await api.post('/hsaa/weekly-report/auto-generate', {
       weekId: filter.weekId,
-      userid: filter.userid,
+      week_id: filter.weekId,
+      userid: filter.userid || authstore.userid,
       sdate: filter.sdate,
       edate: filter.edate,
       nextSdate: nextDates.s,
       nextEdate: nextDates.e
     })
-    if (res.data && res.data.data) {
-      Object.assign(reportForm, res.data.data)
+    const data = res.data?.data || res.data
+    if (data) {
+      Object.assign(reportForm, data)
       vAlert('주간 영업보고서 초안이 성공적으로 자동 생성되었습니다. 내용을 검토 후 수정 및 저장하세요.')
     }
-  } catch (e) {
-    vAlertError('주간 영업보고서 자동 생성 실패')
+  } catch (e: any) {
+    console.error('주간 영업보고서 자동 생성 실패:', e)
+    vAlertError('주간 영업보고서 자동 생성 중 오류가 발생했습니다.')
   }
 }
 
