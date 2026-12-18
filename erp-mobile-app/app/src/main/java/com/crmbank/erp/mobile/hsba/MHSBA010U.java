@@ -34,11 +34,7 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 /**
- * 🚀 [MHSBA010U] 모바일 품목 등록/관리
- * 웹 HSBA010U.vue 기반 100% 매칭
- * 1. 재고자산 & 단위 공통코드 로드 (E0/100, E0/200)
- * 2. 품목 목록 조회 (HSBA_010U_STR 'S0')
- * 3. 품목 신규/수정 저장 (HSBA_010U_STR 'A0'/'U0')
+ * 🚀 [MHSBA010U] 모바일 품목 등록/관리 (백엔드 파라미터 규격 완전 연동)
  */
 public class MHSBA010U extends BaseActivity {
 
@@ -103,7 +99,6 @@ public class MHSBA010U extends BaseActivity {
     }
 
     private void loadOptions() {
-        // 1. 재고자산 옵션 로드 (HS00_000S_STR gubun: E0, gbncd: 100 - Web HSBA010U.vue 100% 동일)
         Map<String, Object> pAst = new HashMap<>();
         pAst.put("gubun", "E0");
         pAst.put("gbncd", "100");
@@ -130,7 +125,6 @@ public class MHSBA010U extends BaseActivity {
                     spSearchAstKind.setAdapter(adapter);
                     spAstKind.setAdapter(adapter);
 
-                    // 기본값 선택 (120: 제품)
                     setSpinnerSelection(spSearchAstKind, assetList, "120");
                     setSpinnerSelection(spAstKind, assetList, "120");
                 }
@@ -143,7 +137,6 @@ public class MHSBA010U extends BaseActivity {
             }
         });
 
-        // 2. 단위 옵션 로드 (HS00_000S_STR gubun: U0 - Web HSBA010U.vue 100% 동일)
         Map<String, Object> pUnit = new HashMap<>();
         pUnit.put("gubun", "U0");
         pUnit.put("gbncd", "");
@@ -172,7 +165,6 @@ public class MHSBA010U extends BaseActivity {
                     adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                     spUnit.setAdapter(adapter);
 
-                    // 기본값 EA 선택
                     setSpinnerSelection(spUnit, unitList, "EA");
                 }
             }
@@ -185,14 +177,20 @@ public class MHSBA010U extends BaseActivity {
         String selectedAstKind = "120";
         if (spSearchAstKind != null && spSearchAstKind.getSelectedItem() != null) {
             CodeDto selected = (CodeDto) spSearchAstKind.getSelectedItem();
-            selectedAstKind = selected.codecd;
+            if (selected != null && selected.codecd != null && !selected.codecd.isEmpty()) {
+                selectedAstKind = selected.codecd;
+            }
         }
+
+        String searchKw = etSearchItemNm != null ? etSearchItemNm.getText().toString().trim() : "";
 
         Map<String, Object> p = new HashMap<>();
         p.put("actkind", "S0");
         p.put("cmpycd", cmpycd);
+        p.put("astkind", selectedAstKind);         // 👈 백엔드 HSBA_010U_SELECT 필수 파라미터 astkind 바인딩
         p.put("sch_astkind", selectedAstKind);
-        p.put("sch_itemnm", etSearchItemNm.getText().toString().trim());
+        p.put("itemnm", searchKw);                 // 👈 백엔드 HSBA_010U_SELECT 필수 파라미터 itemnm 바인딩
+        p.put("sch_itemnm", searchKw);
         p.put("icqty", 0.0);
         p.put("ocqty", 0.0);
         p.put("imprice", 0.0);
@@ -209,12 +207,16 @@ public class MHSBA010U extends BaseActivity {
                     itemAdapter.notifyDataSetChanged();
                     Toast.makeText(MHSBA010U.this, "조회되었습니다. (" + itemList.size() + "건)", Toast.LENGTH_SHORT).show();
                 } else {
+                    itemList.clear();
+                    itemAdapter.notifyDataSetChanged();
                     Toast.makeText(MHSBA010U.this, "조회된 품목이 없습니다.", Toast.LENGTH_SHORT).show();
                 }
             }
 
             @Override
             public void onFailure(@NonNull Call<List<Map<String, Object>>> call, @NonNull Throwable t) {
+                itemList.clear();
+                itemAdapter.notifyDataSetChanged();
                 Toast.makeText(MHSBA010U.this, "통신 오류: " + t.getMessage(), Toast.LENGTH_SHORT).show();
             }
         });
@@ -343,8 +345,8 @@ public class MHSBA010U extends BaseActivity {
     private String getStringVal(Map<String, Object> map, String key) {
         if (map == null || key == null) return "";
         Object val = map.get(key);
-        if (val == null) val = map.get(key.toUpperCase(Locale.ROOT));
         if (val == null) val = map.get(key.toLowerCase(Locale.ROOT));
+        if (val == null) val = map.get(key.toUpperCase(Locale.ROOT));
         return val != null ? String.valueOf(val).trim() : "";
     }
 

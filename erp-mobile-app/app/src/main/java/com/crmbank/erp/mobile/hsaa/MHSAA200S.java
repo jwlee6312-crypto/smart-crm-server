@@ -1,9 +1,9 @@
 package com.crmbank.erp.mobile.hsaa;
 
 import android.annotation.SuppressLint;
+import android.app.DatePickerDialog;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
@@ -34,7 +34,7 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 /**
- * 🚀 [MHSAA200S] 영업실적 현황
+ * 🚀 [MHSAA200S] 영업실적 현황 (모바일 전용 정밀 드릴다운 연동)
  */
 @SuppressLint({"SetTextI18n", "NotifyDataSetChanged", "DefaultLocale", "SimpleDateFormat"})
 @SuppressWarnings({"unused", "FieldCanBeLocal"})
@@ -67,7 +67,7 @@ public class MHSAA200S extends BaseActivity {
         // 초기 년월 설정 (당월)
         tvYymm.setText(new SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(new Date()));
         
-        search();
+        search("ALL");
     }
 
     private void initViews() {
@@ -83,18 +83,43 @@ public class MHSAA200S extends BaseActivity {
         spUser = findViewById(R.id.spUser);
         llPerfList = findViewById(R.id.llPerfList);
 
-        findViewById(R.id.btnSearch).setOnClickListener(v -> search());
+        findViewById(R.id.btnSearch).setOnClickListener(v -> search("ALL"));
+
+        // 년월 선택 팝업
+        tvYymm.setOnClickListener(v -> showDatePicker());
+
+        // 카드/건수 터치 시 해당 상태 상세 목록 드릴다운 (백엔드 파라미터 규격 적용)
+        if (tvSuccessCnt != null && tvSuccessCnt.getParent() != null) {
+            ((View) tvSuccessCnt.getParent()).setOnClickListener(v -> search("900"));
+        }
+        if (tvFailCnt != null && tvFailCnt.getParent() != null) {
+            ((View) tvFailCnt.getParent()).setOnClickListener(v -> search("910"));
+        }
+        if (tvHoldCnt != null && tvHoldCnt.getParent() != null) {
+            ((View) tvHoldCnt.getParent()).setOnClickListener(v -> search("920"));
+        }
+        if (tvGiveUpCnt != null && tvGiveUpCnt.getParent() != null) {
+            ((View) tvGiveUpCnt.getParent()).setOnClickListener(v -> search("930"));
+        }
+    }
+
+    private void showDatePicker() {
+        Calendar cal = Calendar.getInstance();
+        DatePickerDialog dialog = new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
+            String selected = String.format("%04d-%02d", year, month + 1);
+            tvYymm.setText(selected);
+            search("ALL");
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH));
+        dialog.show();
     }
 
     private void loadUsers() {
         apiService.getHsaaUsers().enqueue(new Callback<ApiResponse<List<Map<String, Object>>>>() {
             @Override
             public void onResponse(@NonNull Call<ApiResponse<List<Map<String, Object>>>> call, @NonNull Response<ApiResponse<List<Map<String, Object>>>> response) {
-                if (response.isSuccessful() && response.body() != null) {
+                if (response.isSuccessful() && response.body() != null && response.body().getData() != null) {
                     userList.clear();
                     
-                    // 관리자 그룹인 경우만 전체 조회 및 담당자 변경 허용
-                    // 허용 코드: '000', '610', '660'
                     boolean isManager = "000".equals(userGrp) || "610".equals(userGrp) || "660".equals(userGrp);
                     
                     if (isManager) {
@@ -119,22 +144,20 @@ public class MHSAA200S extends BaseActivity {
                     adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                     spUser.setAdapter(adapter);
                     
-                    // 기본값으로 본인 선택
                     spUser.setSelection(defaultIdx);
                     
-                    // 관리자가 아니면 변경 금지
                     if (!isManager) {
                         spUser.setEnabled(false);
                     }
                     
-                    search(); // 유저 로드 후 자동 조회
+                    search("ALL");
                 }
             }
             @Override public void onFailure(@NonNull Call<ApiResponse<List<Map<String, Object>>>> call, @NonNull Throwable t) {}
         });
     }
 
-    private void search() {
+    private void search(String code) {
         String dateText = tvYymm.getText().toString();
         if (dateText.isEmpty()) {
             Toast.makeText(this, "년월을 선택하세요.", Toast.LENGTH_SHORT).show();
@@ -144,19 +167,17 @@ public class MHSAA200S extends BaseActivity {
         String yymm = dateText.replace("-", "");
         String targetUserid = "";
         
-        if (spUser.getSelectedItemPosition() < 0) {
-            Toast.makeText(this, "영업담당을 선택하세요.", Toast.LENGTH_SHORT).show();
-            return;
+        if (spUser.getSelectedItem() != null && spUser.getSelectedItemPosition() >= 0 && spUser.getSelectedItemPosition() < userList.size()) {
+            targetUserid = getStringVal(userList.get(spUser.getSelectedItemPosition()), "userid");
         }
         
-        targetUserid = getStringVal(userList.get(spUser.getSelectedItemPosition()), "userid");
         boolean isManager = "000".equals(userGrp) || "610".equals(userGrp) || "660".equals(userGrp);
         if (targetUserid.isEmpty() && !isManager) {
             targetUserid = currentUserId;
         }
 
         fetchStats(yymm, targetUserid);
-        fetchDetails(yymm, targetUserid);
+        fetchDetails(yymm, targetUserid, code);
     }
 
     private void fetchStats(String yymm, String targetUserid) {
@@ -168,7 +189,6 @@ public class MHSAA200S extends BaseActivity {
             @Override public void onResponse(@NonNull Call<ApiResponse<List<Map<String, Object>>>> call, @NonNull Response<ApiResponse<List<Map<String, Object>>>> response) {
                 if (response.isSuccessful() && response.body() != null && response.body().getData() != null) {
                     DecimalFormat df = new DecimalFormat("#,###");
-                    // 초기화
                     tvPlanAmt.setText("0"); tvRealAmtSum.setText("0");
                     tvSuccessCnt.setText("0"); tvFailCnt.setText("0"); tvHoldCnt.setText("0"); tvGiveUpCnt.setText("0");
                     
@@ -177,14 +197,12 @@ public class MHSAA200S extends BaseActivity {
                         String code = getStringVal(stat, "code");
                         double val = getDoubleVal(stat, "val");
                         
-                        // 금액 정보 (G6)
-                        if ("G6".equals(gubun)) {
-                            if ("300".equals(code)) tvPlanAmt.setText(df.format(val)); // 당월목표액
-                            if ("200".equals(code)) tvRealAmtSum.setText(df.format(val)); // 당월수주액
+                        if ("G6".equalsIgnoreCase(gubun)) {
+                            if ("300".equals(code)) tvPlanAmt.setText(df.format(val));
+                            if ("200".equals(code)) tvRealAmtSum.setText(df.format(val));
                         }
                         
-                        // 상태별 건수 (G4)
-                        if ("G4".equals(gubun)) {
+                        if ("G4".equalsIgnoreCase(gubun)) {
                             if ("900".equals(code)) tvSuccessCnt.setText(String.valueOf((int)val));
                             if ("910".equals(code)) tvFailCnt.setText(String.valueOf((int)val));
                             if ("920".equals(code)) tvHoldCnt.setText(String.valueOf((int)val));
@@ -197,25 +215,44 @@ public class MHSAA200S extends BaseActivity {
         });
     }
 
-    private void fetchDetails(String yymm, String targetUserid) {
+    private void fetchDetails(String yymm, String targetUserid, String code) {
         Map<String, Object> p = new HashMap<>();
         p.put("yymm", yymm);
         p.put("userid", targetUserid);
-        p.put("gubun", "ALL");
+        p.put("gubun", "200");
+        p.put("code", code != null ? code : "ALL");
+        p.put("code1", "RESULT");
 
         apiService.getHsaaDashboardList(p).enqueue(new Callback<ApiResponse<List<Map<String, Object>>>>() {
             @Override public void onResponse(@NonNull Call<ApiResponse<List<Map<String, Object>>>> call, @NonNull Response<ApiResponse<List<Map<String, Object>>>> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    perfList.clear(); perfList.addAll(response.body().getData());
+                if (response.isSuccessful() && response.body() != null && response.body().getData() != null) {
+                    perfList.clear();
+                    perfList.addAll(response.body().getData());
+                    refreshPerfList();
+                } else {
+                    perfList.clear();
                     refreshPerfList();
                 }
             }
-            @Override public void onFailure(@NonNull Call<ApiResponse<List<Map<String, Object>>>> call, @NonNull Throwable t) {}
+            @Override public void onFailure(@NonNull Call<ApiResponse<List<Map<String, Object>>>> call, @NonNull Throwable t) {
+                perfList.clear();
+                refreshPerfList();
+            }
         });
     }
 
     private void refreshPerfList() {
         llPerfList.removeAllViews();
+        if (perfList.isEmpty()) {
+            TextView tvEmpty = new TextView(this);
+            tvEmpty.setText("조회된 영업 실적 내역이 없습니다.");
+            tvEmpty.setPadding(30, 40, 30, 40);
+            tvEmpty.setGravity(android.view.Gravity.CENTER);
+            tvEmpty.setTextColor(0xFF888888);
+            llPerfList.addView(tvEmpty);
+            return;
+        }
+
         DecimalFormat df = new DecimalFormat("#,###");
         for (Map<String, Object> item : perfList) {
             View v = getLayoutInflater().inflate(R.layout.item_mhsaa200s, llPerfList, false);
@@ -230,15 +267,18 @@ public class MHSAA200S extends BaseActivity {
             ((TextView) v.findViewById(R.id.tvRealAmt)).setText(df.format(real));
             
             TextView tvState = v.findViewById(R.id.tvState);
-            tvState.setText(getStringVal(item, "statenm"));
+            String statenm = getStringVal(item, "statenm");
+            if (statenm.isEmpty()) statenm = getStringVal(item, "state");
+            tvState.setText(statenm);
             
             llPerfList.addView(v);
         }
     }
 
     private String getStringVal(Map<String, Object> map, String key) {
-        if (map == null) return "";
-        Object val = map.get(key.toLowerCase());
+        if (map == null || key == null) return "";
+        Object val = map.get(key);
+        if (val == null) val = map.get(key.toLowerCase());
         if (val == null) val = map.get(key.toUpperCase());
         return val != null ? String.valueOf(val).trim() : "";
     }

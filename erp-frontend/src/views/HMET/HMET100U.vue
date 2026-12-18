@@ -208,8 +208,32 @@ const initialize = () => {
 
 const fetchMaster = async () => {
   try {
-    const res = await api.get('/api/hmet/master', { params: filter })
-    if (masterTabulator) masterTabulator.setData(res.data || [])
+    const res = await api.get('/api/hmet/master', {
+      params: {
+        sdate: filter.frdt ? filter.frdt.replace(/-/g, '') : '',
+        edate: filter.todt ? filter.todt.replace(/-/g, '') : '',
+        meetingtit: filter.title || '',
+        title: filter.title || ''
+      }
+    })
+    const raw = res.data?.data || res.data || []
+    const list = Array.isArray(raw) ? raw.map((item: any) => ({
+      meetno: item.meetingid || item.meetno || '',
+      meetingid: item.meetingid || item.meetno || '',
+      meetdt: item.meetingdt ? item.meetingdt.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3') : item.meetdt,
+      meetingdt: item.meetingdt,
+      title: item.meetingtit || item.title || '',
+      meetingtit: item.meetingtit || item.title || '',
+      location: item.location || '',
+      attendees: item.hostnm || item.attendees || '',
+      hostnm: item.hostnm || item.attendees || '',
+      sttText: item.stt_text || item.sttText || '',
+      stt_text: item.stt_text || item.sttText || '',
+      aiSummary: item.summary || item.aiSummary || '',
+      summary: item.summary || item.aiSummary || ''
+    })) : []
+
+    if (masterTabulator) masterTabulator.setData(list)
   } catch (err: any) {
     vAlertError(err.response?.data?.message || '회의록 조회 중 오류가 발생했습니다.')
   }
@@ -276,7 +300,23 @@ const runSttSimulation = async () => {
 const saveData = async () => {
   try {
     const payload = {
-      master: formMaster
+      master: {
+        cmpycd: 'COIT',
+        meetingid: formMaster.meetno,
+        meetno: formMaster.meetno,
+        meetingdt: formMaster.meetdt ? formMaster.meetdt.replace(/-/g, '') : '',
+        meetdt: formMaster.meetdt,
+        meetingtit: formMaster.title,
+        title: formMaster.title,
+        location: formMaster.location,
+        hostnm: formMaster.attendees,
+        attendees: formMaster.attendees,
+        stt_text: formMaster.sttText,
+        sttText: formMaster.sttText,
+        summary: formMaster.aiSummary,
+        aiSummary: formMaster.aiSummary,
+        actkind: formMaster.meetno ? 'U' : 'A'
+      }
     }
     await api.post('/api/hmet/save', payload)
     vAlert('회의록이 성공적으로 저장되었습니다.')

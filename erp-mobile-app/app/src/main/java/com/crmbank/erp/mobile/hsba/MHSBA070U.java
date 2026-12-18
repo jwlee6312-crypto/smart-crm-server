@@ -352,14 +352,21 @@ public class MHSBA070U extends BaseActivity {
         rv.setAdapter(popupAdapter);
         dialogView.findViewById(R.id.btnSearch).setOnClickListener(v -> {
             Map<String, Object> p = new HashMap<>();
-            p.put("actkind", "S0"); p.put("cmpycd", cmpycd); p.put("custnm", etSearch.getText().toString().trim());
+            p.put("actkind", "S0");
+            p.put("cmpycd", cmpycd);
+            p.put("custgbn", "000"); // 👈 백엔드 HSBA_070U_SELECT 필수 파라미터 custgbn="000" 추가
+            p.put("custnm", etSearch.getText().toString().trim());
             apiService.executeHsbaProcedure("HSBA_070U_STR", p).enqueue(new Callback<List<Map<String, Object>>>() {
                 @Override public void onResponse(@NonNull Call<List<Map<String, Object>>> c, @NonNull Response<List<Map<String, Object>>> r) {
                     if (r.isSuccessful() && r.body() != null) {
                         list.clear(); list.addAll(r.body()); popupAdapter.notifyDataSetChanged();
+                    } else {
+                        list.clear(); popupAdapter.notifyDataSetChanged();
                     }
                 }
-                @Override public void onFailure(@NonNull Call<List<Map<String, Object>>> c, @NonNull Throwable t) {}
+                @Override public void onFailure(@NonNull Call<List<Map<String, Object>>> c, @NonNull Throwable t) {
+                    list.clear(); popupAdapter.notifyDataSetChanged();
+                }
             });
         });
         dialogView.findViewById(R.id.btnClose).setOnClickListener(v -> dialog.dismiss());
