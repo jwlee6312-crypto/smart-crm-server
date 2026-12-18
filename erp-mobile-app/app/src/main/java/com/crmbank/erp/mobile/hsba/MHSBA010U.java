@@ -1,5 +1,6 @@
 package com.crmbank.erp.mobile.hsba;
 
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -14,11 +15,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.widget.AppCompatButton;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
-import com.crmbank.erp.mobile.ApiResponse;
 import com.crmbank.erp.mobile.ApiService;
 import com.crmbank.erp.mobile.BaseActivity;
 import com.crmbank.erp.mobile.CodeDto;
+import com.crmbank.erp.mobile.PopupAdapter;
 import com.crmbank.erp.mobile.R;
 import com.crmbank.erp.mobile.RetrofitClient;
 
@@ -34,19 +38,25 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 /**
- * 🚀 [MHSBA010U] 모바일 품목 등록/관리 (백엔드 파라미터 규격 완전 연동)
+ * 🚀 [MHSBA010U] 모바일 품목 등록/관리 (페이지네이션 네비게이션바 및 매입처 검색 연동)
  */
 public class MHSBA010U extends BaseActivity {
 
     private Spinner spSearchAstKind, spAstKind, spUnit;
-    private EditText etSearchItemNm, etItemCd, etItemNm, etItSize, etImPrice, etOmPrice, etBarcode, etRemark;
+    private EditText etSearchItemNm, etItemCd, etItemNm, etItSize, etImPrice, etOmPrice, etBarcode, etRemark, etInCustCd, etInCustNm;
     private ListView lvItemList;
     private ItemAdapter itemAdapter;
+    private TextView tvPageInfo;
+    private AppCompatButton btnPrevPage, btnNextPage;
 
-    private final List<Map<String, Object>> itemList = new ArrayList<>();
+    private final List<Map<String, Object>> fullItemList = new ArrayList<>();
+    private final List<Map<String, Object>> displayItemList = new ArrayList<>();
     private final List<CodeDto> assetList = new ArrayList<>();
     private final List<CodeDto> unitList = new ArrayList<>();
     
+    private int currentPage = 1;
+    private final int pageSize = 20;
+
     private ApiService apiService;
     private String cmpycd = "COIT";
     private String userid = "";
@@ -83,19 +93,166 @@ public class MHSBA010U extends BaseActivity {
         etOmPrice = findViewById(R.id.etOmPrice);
         etBarcode = findViewById(R.id.etBarcode);
         etRemark = findViewById(R.id.etRemark);
+        etInCustCd = findViewById(R.id.etInCustCd);
+        etInCustNm = findViewById(R.id.etInCustNm);
 
         lvItemList = findViewById(R.id.lvItemList);
         itemAdapter = new ItemAdapter();
         lvItemList.setAdapter(itemAdapter);
 
+        tvPageInfo = findViewById(R.id.tvPageInfo);
+        btnPrevPage = findViewById(R.id.btnPrevPage);
+        btnNextPage = findViewById(R.id.btnNextPage);
+
+        if (btnPrevPage != null) {
+            btnPrevPage.setOnClickListener(v -> {
+                if (currentPage > 1) {
+                    currentPage--;
+                    updateItemList();
+                }
+            });
+        }
+
+        if (btnNextPage != null) {
+            btnNextPage.setOnClickListener(v -> {
+                int totalPages = Math.max(1, (fullItemList.size() + pageSize - 1) / pageSize);
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    updateItemList();
+                }
+            });
+        }
+
         findViewById(R.id.btnReset).setOnClickListener(v -> initializeForm());
         findViewById(R.id.btnSearch).setOnClickListener(v -> search());
         findViewById(R.id.btnSave).setOnClickListener(v -> save());
+        findViewById(R.id.btnSearchCust).setOnClickListener(v -> openCustSearchPopup());
 
         lvItemList.setOnItemClickListener((parent, view, position, id) -> {
-            Map<String, Object> selected = itemList.get(position);
+            Map<String, Object> selected = displayItemList.get(position);
             populateDetail(selected);
         });
+
+        updateItemList();
+    }
+
+    private void updateItemList() {
+        int totalSize = fullItemList.size();
+        int totalPages = Math.max(1, (totalSize + pageSize - 1) / pageSize);
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        int start = (currentPage - 1) * pageSize;
+        int end = Math.min(start + pageSize, totalSize);
+
+        displayItemList.clear();
+        if (totalSize > 0 && start < totalSize) {
+            displayItemList.addAll(fullItemList.subList(start, end));
+        }
+        itemAdapter.notifyDataSetChanged();
+
+        if (tvPageInfo != null) {
+            tvPageInfo.setText(String.format(Locale.getDefault(), "%d / %d 페이지 (총 %d건)", currentPage, totalPages, totalSize));
+        }
+        if (btnPrevPage != null) btnPrevPage.setEnabled(currentPage > 1);
+        if (btnNextPage != null) btnNextPage.setEnabled(currentPage < totalPages);
+    }
+
+    /**
+     * 🚀 거래처(매입처) 조회 팝업 (방대한 데이터 대응 페이지네이션 네비게이션 적용)
+     */
+    private void openCustSearchPopup() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_customer_search, null);
+        builder.setTitle("매입처 거래처 검색").setView(dialogView);
+        EditText etSearch = dialogView.findViewById(R.id.etSearchQuery);
+        RecyclerView rv = dialogView.findViewById(R.id.rvPopupList);
+        rv.setLayoutManager(new LinearLayoutManager(this));
+
+        TextView tvPopPageInfo = dialogView.findViewById(R.id.tvPageInfo);
+        AppCompatButton btnPrev = dialogView.findViewById(R.id.btnPrevPage);
+        AppCompatButton btnNext = dialogView.findViewById(R.id.btnNextPage);
+
+        List<Map<String, Object>> fullList = new ArrayList<>();
+        List<Map<String, Object>> displayList = new ArrayList<>();
+        final int popPageSize = 20;
+        final int[] popCurrentPage = {1};
+
+        AlertDialog dialog = builder.create();
+        PopupAdapter popupAdapter = new PopupAdapter(displayList, "CUST", item -> {
+            if (etInCustCd != null) etInCustCd.setText(getStringVal(item, "custcd"));
+            if (etInCustNm != null) etInCustNm.setText(getStringVal(item, "custnm"));
+            dialog.dismiss();
+        });
+        rv.setAdapter(popupAdapter);
+
+        Runnable updatePopPage = () -> {
+            int totalSize = fullList.size();
+            int totalPages = Math.max(1, (totalSize + popPageSize - 1) / popPageSize);
+            if (popCurrentPage[0] > totalPages) popCurrentPage[0] = totalPages;
+            if (popCurrentPage[0] < 1) popCurrentPage[0] = 1;
+
+            int start = (popCurrentPage[0] - 1) * popPageSize;
+            int end = Math.min(start + popPageSize, totalSize);
+
+            displayList.clear();
+            if (totalSize > 0 && start < totalSize) {
+                displayList.addAll(fullList.subList(start, end));
+            }
+            popupAdapter.notifyDataSetChanged();
+
+            if (tvPopPageInfo != null) {
+                tvPopPageInfo.setText(String.format(Locale.getDefault(), "%d / %d 페이지 (총 %d건)", popCurrentPage[0], totalPages, totalSize));
+            }
+            if (btnPrev != null) btnPrev.setEnabled(popCurrentPage[0] > 1);
+            if (btnNext != null) btnNext.setEnabled(popCurrentPage[0] < totalPages);
+        };
+
+        if (btnPrev != null) btnPrev.setOnClickListener(v -> {
+            if (popCurrentPage[0] > 1) {
+                popCurrentPage[0]--;
+                updatePopPage.run();
+            }
+        });
+
+        if (btnNext != null) btnNext.setOnClickListener(v -> {
+            int totalPages = Math.max(1, (fullList.size() + popPageSize - 1) / popPageSize);
+            if (popCurrentPage[0] < totalPages) {
+                popCurrentPage[0]++;
+                updatePopPage.run();
+            }
+        });
+
+        dialogView.findViewById(R.id.btnSearch).setOnClickListener(v -> {
+            Map<String, Object> p = new HashMap<>();
+            p.put("actkind", "S0");
+            p.put("cmpycd", cmpycd);
+            p.put("custgbn", "000");
+            p.put("custnm", etSearch.getText().toString().trim());
+            apiService.executeHsbaProcedure("HSBA_070U_STR", p).enqueue(new Callback<List<Map<String, Object>>>() {
+                @Override public void onResponse(@NonNull Call<List<Map<String, Object>>> c, @NonNull Response<List<Map<String, Object>>> r) {
+                    fullList.clear();
+                    if (r.isSuccessful() && r.body() != null) {
+                        fullList.addAll(r.body());
+                    }
+                    popCurrentPage[0] = 1;
+                    updatePopPage.run();
+                    if (fullList.isEmpty()) {
+                        Toast.makeText(MHSBA010U.this, "조회된 거래처가 없습니다.", Toast.LENGTH_SHORT).show();
+                    }
+                }
+                @Override public void onFailure(@NonNull Call<List<Map<String, Object>>> c, @NonNull Throwable t) {
+                    fullList.clear();
+                    popCurrentPage[0] = 1;
+                    updatePopPage.run();
+                    Toast.makeText(MHSBA010U.this, "통신 오류", Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
+
+        dialogView.findViewById(R.id.btnClose).setOnClickListener(v -> dialog.dismiss());
+        updatePopPage.run();
+        dialog.show();
     }
 
     private void loadOptions() {
@@ -187,9 +344,9 @@ public class MHSBA010U extends BaseActivity {
         Map<String, Object> p = new HashMap<>();
         p.put("actkind", "S0");
         p.put("cmpycd", cmpycd);
-        p.put("astkind", selectedAstKind);         // 👈 백엔드 HSBA_010U_SELECT 필수 파라미터 astkind 바인딩
+        p.put("astkind", selectedAstKind);
         p.put("sch_astkind", selectedAstKind);
-        p.put("itemnm", searchKw);                 // 👈 백엔드 HSBA_010U_SELECT 필수 파라미터 itemnm 바인딩
+        p.put("itemnm", searchKw);
         p.put("sch_itemnm", searchKw);
         p.put("icqty", 0.0);
         p.put("ocqty", 0.0);
@@ -201,22 +358,20 @@ public class MHSBA010U extends BaseActivity {
         apiService.executeHsbaProcedure("HSBA_010U_STR", p).enqueue(new Callback<List<Map<String, Object>>>() {
             @Override
             public void onResponse(@NonNull Call<List<Map<String, Object>>> call, @NonNull Response<List<Map<String, Object>>> response) {
+                fullItemList.clear();
                 if (response.isSuccessful() && response.body() != null) {
-                    itemList.clear();
-                    itemList.addAll(response.body());
-                    itemAdapter.notifyDataSetChanged();
-                    Toast.makeText(MHSBA010U.this, "조회되었습니다. (" + itemList.size() + "건)", Toast.LENGTH_SHORT).show();
-                } else {
-                    itemList.clear();
-                    itemAdapter.notifyDataSetChanged();
-                    Toast.makeText(MHSBA010U.this, "조회된 품목이 없습니다.", Toast.LENGTH_SHORT).show();
+                    fullItemList.addAll(response.body());
                 }
+                currentPage = 1;
+                updateItemList();
+                Toast.makeText(MHSBA010U.this, "조회되었습니다. (" + fullItemList.size() + "건)", Toast.LENGTH_SHORT).show();
             }
 
             @Override
             public void onFailure(@NonNull Call<List<Map<String, Object>>> call, @NonNull Throwable t) {
-                itemList.clear();
-                itemAdapter.notifyDataSetChanged();
+                fullItemList.clear();
+                currentPage = 1;
+                updateItemList();
                 Toast.makeText(MHSBA010U.this, "통신 오류: " + t.getMessage(), Toast.LENGTH_SHORT).show();
             }
         });
@@ -236,6 +391,8 @@ public class MHSBA010U extends BaseActivity {
         etOmPrice.setText(formatNumber(getStringVal(item, "omprice")));
         etBarcode.setText(getStringVal(item, "barcode"));
         etRemark.setText(getStringVal(item, "remark"));
+        etInCustCd.setText(getStringVal(item, "in_custcd"));
+        etInCustNm.setText(getStringVal(item, "in_custnm"));
 
         String ast = getStringVal(item, "astkind");
         setSpinnerSelection(spAstKind, assetList, ast);
@@ -294,7 +451,7 @@ public class MHSBA010U extends BaseActivity {
         p.put("hscode", "");
         p.put("remark", etRemark.getText().toString().trim());
         p.put("useyn", "Y");
-        p.put("in_custcd", "");
+        p.put("in_custcd", etInCustCd.getText().toString().trim());
         p.put("autoyn", "N");
         p.put("updemp", userid);
 
@@ -330,6 +487,8 @@ public class MHSBA010U extends BaseActivity {
         etOmPrice.setText("0");
         etBarcode.setText("");
         etRemark.setText("");
+        etInCustCd.setText("");
+        etInCustNm.setText("");
     }
 
     private void setSpinnerSelection(Spinner sp, List<CodeDto> list, String code) {
@@ -365,8 +524,8 @@ public class MHSBA010U extends BaseActivity {
     private class ItemAdapter extends BaseAdapter {
         private final DecimalFormat df = new DecimalFormat("#,###");
 
-        @Override public int getCount() { return itemList.size(); }
-        @Override public Object getItem(int p) { return itemList.get(p); }
+        @Override public int getCount() { return displayItemList.size(); }
+        @Override public Object getItem(int p) { return displayItemList.get(p); }
         @Override public long getItemId(int p) { return p; }
 
         @Override
@@ -385,7 +544,7 @@ public class MHSBA010U extends BaseActivity {
                 holder = (ViewHolder) convertView.getTag();
             }
 
-            Map<String, Object> item = itemList.get(position);
+            Map<String, Object> item = displayItemList.get(position);
             holder.tvItemCode.setText(getStringVal(item, "itemcd"));
             holder.tvItemName.setText(getStringVal(item, "itemnm"));
             holder.tvItSize.setText(getStringVal(item, "itsize"));
@@ -393,11 +552,17 @@ public class MHSBA010U extends BaseActivity {
 
             double omPrice = 0;
             try { omPrice = Double.parseDouble(getStringVal(item, "omprice").replace(",", "")); } catch (Exception ignored) {}
-            holder.tvOmPrice.setText(df.format(omPrice));
+            holder.tvOmPrice.setText(omProgressOrPrice(omPrice));
 
             return convertView;
         }
     }
+
+    private String omProgressOrPrice(double omPrice) {
+        return df.format(omPrice);
+    }
+
+    private final DecimalFormat df = new DecimalFormat("#,###");
 
     static class ViewHolder {
         TextView tvItemCode, tvItemName, tvItSize, tvUnit, tvOmPrice;

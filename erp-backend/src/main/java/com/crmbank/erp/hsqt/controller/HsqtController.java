@@ -13,7 +13,7 @@ import java.util.Map;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/hsqt")
+@RequestMapping("/hsqt")
 @RequiredArgsConstructor
 public class HsqtController {
 

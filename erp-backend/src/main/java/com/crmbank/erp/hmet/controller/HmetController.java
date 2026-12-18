@@ -14,7 +14,7 @@ import java.util.Map;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/hmet")
+@RequestMapping("/hmet")
 @RequiredArgsConstructor
 public class HmetController {
 

@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#F0F2F5"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    tools:ignore="HardcodedText,RtlSymmetry">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:importantForAutofill="noExcludeDescendants">
+        android:importantForAutofill="no">
 
         <!-- Header -->
         <LinearLayout
@@ -75,8 +77,8 @@
                     android:layout_weight="1"
                     android:background="@drawable/bg_input_field"
                     android:gravity="center_vertical"
-                    android:paddingStart="8dp"
-                    android:text="2026-10-23"
+                    android:paddingHorizontal="8dp"
+                    android:text=""
                     android:textSize="12sp"
                     android:textColor="#333333"/>
 
@@ -97,8 +99,10 @@
                     android:background="@drawable/bg_input_field"
                     android:focusable="false"
                     android:enabled="false"
-                    android:paddingStart="8dp"
-                    android:textSize="12sp"/>
+                    android:paddingHorizontal="8dp"
+                    android:textSize="12sp"
+                    android:inputType="text"
+                    android:importantForAutofill="no"/>
             </LinearLayout>
 
             <!-- 장소 / 주관자 -->
@@ -125,8 +129,10 @@
                     android:background="@drawable/bg_input_field"
                     android:focusable="false"
                     android:enabled="false"
-                    android:paddingStart="8dp"
-                    android:textSize="12sp"/>
+                    android:paddingHorizontal="8dp"
+                    android:textSize="12sp"
+                    android:inputType="text"
+                    android:importantForAutofill="no"/>
 
                 <TextView
                     android:layout_width="50dp"
@@ -145,8 +151,10 @@
                     android:background="@drawable/bg_input_field"
                     android:focusable="false"
                     android:enabled="false"
-                    android:paddingStart="8dp"
-                    android:textSize="12sp"/>
+                    android:paddingHorizontal="8dp"
+                    android:textSize="12sp"
+                    android:inputType="text"
+                    android:importantForAutofill="no"/>
             </LinearLayout>
 
             <!-- 회의제목 -->
@@ -173,8 +181,10 @@
                     android:background="@drawable/bg_input_field"
                     android:focusable="false"
                     android:enabled="false"
-                    android:paddingStart="8dp"
-                    android:textSize="12sp"/>
+                    android:paddingHorizontal="8dp"
+                    android:textSize="12sp"
+                    android:inputType="text"
+                    android:importantForAutofill="no"/>
             </LinearLayout>
 
             <!-- 녹취 파일 첨부 정보 -->
@@ -201,7 +211,7 @@
                     android:background="@drawable/bg_input_field"
                     android:gravity="center_vertical"
                     android:text="첨부된 녹취 파일 없음"
-                    android:paddingStart="8dp"
+                    android:paddingHorizontal="8dp"
                     android:textSize="12sp"
                     android:textColor="#666666"/>
             </LinearLayout>
@@ -227,6 +237,8 @@
                 android:enabled="false"
                 android:padding="8dp"
                 android:textSize="11sp"
+                android:inputType="textMultiLine"
+                android:importantForAutofill="no"
                 android:layout_marginBottom="8dp"/>
 
             <!-- 회의요약 (AI) -->
@@ -249,6 +261,8 @@
                 android:enabled="false"
                 android:padding="8dp"
                 android:textSize="11sp"
+                android:inputType="textMultiLine"
+                android:importantForAutofill="no"
                 android:layout_marginBottom="8dp"/>
 
             <!-- 회의 상세 내용 -->
@@ -270,7 +284,9 @@
                 android:focusable="false"
                 android:enabled="false"
                 android:padding="8dp"
-                android:textSize="12sp"/>
+                android:textSize="12sp"
+                android:inputType="textMultiLine"
+                android:importantForAutofill="no"/>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

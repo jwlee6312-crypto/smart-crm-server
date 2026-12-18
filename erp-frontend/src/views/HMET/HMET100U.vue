@@ -208,7 +208,7 @@ const initialize = () => {
 
 const fetchMaster = async () => {
   try {
-    const res = await api.get('/api/hmet/master', {
+    const res = await api.get('/hmet/master', {
       params: {
         sdate: filter.frdt ? filter.frdt.replace(/-/g, '') : '',
         edate: filter.todt ? filter.todt.replace(/-/g, '') : '',
@@ -273,7 +273,7 @@ const runSpellCheck = async () => {
   }
   try {
     vAlert('AI가 녹취록 STT 텍스트의 맞춤법을 검사하고 보정 중입니다...')
-    const res = await api.post('/api/hmet/stt-correct', { stt_text: formMaster.sttText })
+    const res = await api.post('/hmet/stt-correct', { stt_text: formMaster.sttText })
     if (res.data && res.data.success) {
       formMaster.sttText = res.data.corrected_text
       vAlert('AI 맞춤법 교정 및 보정이 완료되었습니다.')
@@ -286,7 +286,7 @@ const runSpellCheck = async () => {
 const runSttSimulation = async () => {
   try {
     vAlert('AI STT 녹취 변환 및 자동 요약을 수행 중입니다...')
-    const res = await api.post('/api/hmet/stt-simulate', { filename: uploadedFileName.value || formMaster.title || '회의녹음.mp3' })
+    const res = await api.post('/hmet/stt-simulate', { filename: uploadedFileName.value || formMaster.title || '회의녹음.mp3' })
     if (res.data && res.data.success) {
       formMaster.sttText = res.data.stt_text
       formMaster.aiSummary = res.data.summary
@@ -318,7 +318,7 @@ const saveData = async () => {
         actkind: formMaster.meetno ? 'U' : 'A'
       }
     }
-    await api.post('/api/hmet/save', payload)
+    await api.post('/hmet/save', payload)
     vAlert('회의록이 성공적으로 저장되었습니다.')
     fetchMaster()
   } catch (err: any) {
@@ -332,7 +332,7 @@ const deleteData = async () => {
     return
   }
   try {
-    await api.post('/api/hmet/delete', { meetno: formMaster.meetno })
+    await api.post('/hmet/delete', { meetno: formMaster.meetno })
     vAlert('삭제되었습니다.')
     initialize()
     fetchMaster()

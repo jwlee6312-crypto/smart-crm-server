@@ -50,16 +50,55 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvPopupList"
         android:layout_width="match_parent"
-        android:layout_height="400dp"
+        android:layout_height="320dp"
         android:scrollbars="vertical"
         android:fadeScrollbars="false" />
+
+    <!-- 💡 방대한 데이터 처리를 위한 페이지 네비게이션 바 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="10dp">
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnPrevPage"
+            android:layout_width="80dp"
+            android:layout_height="36dp"
+            android:text="◀ 이전"
+            android:textSize="12sp"
+            android:background="@drawable/bg_button_gradient_gray"
+            android:textColor="#FFFFFF"/>
+
+        <TextView
+            android:id="@+id/tvPageInfo"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="1 / 1 (0건)"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#333333"/>
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnNextPage"
+            android:layout_width="80dp"
+            android:layout_height="36dp"
+            android:text="다음 ▶"
+            android:textSize="12sp"
+            android:background="@drawable/bg_button_gradient"
+            android:textColor="#FFFFFF"/>
+    </LinearLayout>
 
     <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btnClose"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="닫기"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="4dp"
         android:background="@drawable/bg_button_gradient_gray"
         android:textColor="#FFFFFF" />
 

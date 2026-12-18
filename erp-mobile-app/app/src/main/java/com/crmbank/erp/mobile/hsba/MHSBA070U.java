@@ -16,11 +16,13 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.Switch;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.appcompat.widget.AppCompatButton;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -157,21 +159,38 @@ public class MHSBA070U extends BaseActivity {
     }
 
     private void loadStatusOptions() {
+        statusOptions.clear();
+        List<String> names = new ArrayList<>();
+        CodeDto d1 = new CodeDto(); d1.codecd = "010"; d1.codenm = "정상"; statusOptions.add(d1); names.add(d1.codenm);
+        CodeDto d2 = new CodeDto(); d2.codecd = "020"; d2.codenm = "휴업"; statusOptions.add(d2); names.add(d2.codenm);
+        CodeDto d3 = new CodeDto(); d3.codecd = "030"; d3.codenm = "폐업"; statusOptions.add(d3); names.add(d3.codenm);
+        CodeDto d4 = new CodeDto(); d4.codecd = "040"; d4.codenm = "중지"; statusOptions.add(d4); names.add(d4.codenm);
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(MHSBA070U.this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spStatus.setAdapter(adapter);
+
         Map<String, Object> p = new HashMap<>();
         p.put("gubun", "E0"); p.put("cmpycd", cmpycd); p.put("gbncd", "280");
-        apiService.executeHs00Procedure("HS00_000S_STR", p).enqueue(new Callback<List<Map<String, Object>>>() {
+        apiService.executeHa00Procedure("HA00_00P_STR", p).enqueue(new Callback<List<Map<String, Object>>>() {
             @Override public void onResponse(@NonNull Call<List<Map<String, Object>>> call, @NonNull Response<List<Map<String, Object>>> response) {
-                if (response.isSuccessful() && response.body() != null) {
+                if (response.isSuccessful() && response.body() != null && !response.body().isEmpty()) {
                     statusOptions.clear();
-                    List<String> names = new ArrayList<>();
+                    List<String> netNames = new ArrayList<>();
                     for (Map<String, Object> m : response.body()) {
                         CodeDto dto = new CodeDto();
                         dto.codecd = getStringVal(m, "code");
+                        if (dto.codecd.isEmpty()) dto.codecd = getStringVal(m, "codecd");
+                        if (dto.codecd.isEmpty()) dto.codecd = getStringVal(m, "codeid");
                         dto.codenm = getStringVal(m, "cdnm");
+                        if (dto.codenm.isEmpty()) dto.codenm = getStringVal(m, "codenm");
+                        if (dto.codenm.isEmpty()) dto.codenm = getStringVal(m, "codename");
                         statusOptions.add(dto);
-                        names.add(dto.codenm);
+                        netNames.add(dto.codenm);
                     }
-                    spStatus.setAdapter(new ArrayAdapter<>(MHSBA070U.this, android.R.layout.simple_spinner_item, names));
+                    ArrayAdapter<String> netAdapter = new ArrayAdapter<>(MHSBA070U.this, android.R.layout.simple_spinner_item, netNames);
+                    netAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                    spStatus.setAdapter(netAdapter);
                 }
             }
             @Override public void onFailure(@NonNull Call<List<Map<String, Object>>> call, @NonNull Throwable t) {}
@@ -343,13 +362,60 @@ public class MHSBA070U extends BaseActivity {
         EditText etSearch = dialogView.findViewById(R.id.etSearchQuery);
         RecyclerView rv = dialogView.findViewById(R.id.rvPopupList);
         rv.setLayoutManager(new LinearLayoutManager(this));
-        List<Map<String, Object>> list = new ArrayList<>();
+
+        TextView tvPageInfo = dialogView.findViewById(R.id.tvPageInfo);
+        AppCompatButton btnPrev = dialogView.findViewById(R.id.btnPrevPage);
+        AppCompatButton btnNext = dialogView.findViewById(R.id.btnNextPage);
+
+        List<Map<String, Object>> fullList = new ArrayList<>();
+        List<Map<String, Object>> displayList = new ArrayList<>();
+        final int pageSize = 20;
+        final int[] currentPage = {1};
+
         AlertDialog dialog = builder.create();
-        PopupAdapter popupAdapter = new PopupAdapter(list, "CUST", item -> {
+        PopupAdapter popupAdapter = new PopupAdapter(displayList, "CUST", item -> {
             loadDetail(item);
             dialog.dismiss();
         });
         rv.setAdapter(popupAdapter);
+
+        Runnable updatePage = () -> {
+            int totalSize = fullList.size();
+            int totalPages = Math.max(1, (totalSize + pageSize - 1) / pageSize);
+            if (currentPage[0] > totalPages) currentPage[0] = totalPages;
+            if (currentPage[0] < 1) currentPage[0] = 1;
+
+            int start = (currentPage[0] - 1) * pageSize;
+            int end = Math.min(start + pageSize, totalSize);
+
+            displayList.clear();
+            if (totalSize > 0 && start < totalSize) {
+                displayList.addAll(fullList.subList(start, end));
+            }
+            popupAdapter.notifyDataSetChanged();
+
+            if (tvPageInfo != null) {
+                tvPageInfo.setText(String.format(Locale.getDefault(), "%d / %d 페이지 (총 %d건)", currentPage[0], totalPages, totalSize));
+            }
+            if (btnPrev != null) btnPrev.setEnabled(currentPage[0] > 1);
+            if (btnNext != null) btnNext.setEnabled(currentPage[0] < totalPages);
+        };
+
+        if (btnPrev != null) btnPrev.setOnClickListener(v -> {
+            if (currentPage[0] > 1) {
+                currentPage[0]--;
+                updatePage.run();
+            }
+        });
+
+        if (btnNext != null) btnNext.setOnClickListener(v -> {
+            int totalPages = Math.max(1, (fullList.size() + pageSize - 1) / pageSize);
+            if (currentPage[0] < totalPages) {
+                currentPage[0]++;
+                updatePage.run();
+            }
+        });
+
         dialogView.findViewById(R.id.btnSearch).setOnClickListener(v -> {
             Map<String, Object> p = new HashMap<>();
             p.put("actkind", "S0");
@@ -358,18 +424,27 @@ public class MHSBA070U extends BaseActivity {
             p.put("custnm", etSearch.getText().toString().trim());
             apiService.executeHsbaProcedure("HSBA_070U_STR", p).enqueue(new Callback<List<Map<String, Object>>>() {
                 @Override public void onResponse(@NonNull Call<List<Map<String, Object>>> c, @NonNull Response<List<Map<String, Object>>> r) {
+                    fullList.clear();
                     if (r.isSuccessful() && r.body() != null) {
-                        list.clear(); list.addAll(r.body()); popupAdapter.notifyDataSetChanged();
-                    } else {
-                        list.clear(); popupAdapter.notifyDataSetChanged();
+                        fullList.addAll(r.body());
+                    }
+                    currentPage[0] = 1;
+                    updatePage.run();
+                    if (fullList.isEmpty()) {
+                        Toast.makeText(MHSBA070U.this, "조회된 거래처가 없습니다.", Toast.LENGTH_SHORT).show();
                     }
                 }
                 @Override public void onFailure(@NonNull Call<List<Map<String, Object>>> c, @NonNull Throwable t) {
-                    list.clear(); popupAdapter.notifyDataSetChanged();
+                    fullList.clear();
+                    currentPage[0] = 1;
+                    updatePage.run();
+                    Toast.makeText(MHSBA070U.this, "통신 오류", Toast.LENGTH_SHORT).show();
                 }
             });
         });
+
         dialogView.findViewById(R.id.btnClose).setOnClickListener(v -> dialog.dismiss());
+        updatePage.run();
         dialog.show();
     }
 

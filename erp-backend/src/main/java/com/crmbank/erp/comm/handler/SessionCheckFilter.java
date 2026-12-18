@@ -36,7 +36,9 @@ public class SessionCheckFilter implements Filter {
         "/api/crm/inbound/trigger-popup",
         "/inbound/trigger-popup",
         "/api/crm/inbound/log-callback",
-        "/inbound/log-callback"
+        "/inbound/log-callback",
+        "/api/hmet/**",
+        "/hmet/**"
     };
 
     @Override
